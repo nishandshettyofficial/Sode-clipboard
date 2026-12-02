@@ -1,0 +1,31 @@
+name: Supabase Keepalive
+
+on:
+  schedule:
+    # Run every 3 days at 06:00 UTC (well within Supabase's 7-day inactivity window)
+    - cron: "0 6 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase database via REST API
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
+            echo "Missing SUPABASE_URL or SUPABASE_SECRET_KEY repository secrets."
+            exit 1
+          fi
+
+          status=$(curl -sS -o /dev/null -w "%{http_code}" \
+            "${SUPABASE_URL}/rest/v1/clipboard_items?select=id&limit=1" \
+            -H "apikey: ${SUPABASE_SECRET_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SECRET_KEY}")
+
+          echo "Supabase REST ping HTTP status: ${status}"
+          if [ "$status" -ne 200 ]; then
+            exit 1
+          fi
