@@ -5,6 +5,22 @@ export const MAX_CLIPBOARD_TEXT_CHARS = 50_000;
 export const CLIPBOARD_TTL_SECONDS = 1000;
 export const CLIPBOARD_BUCKET_NAME = "clipboard-files";
 
+export const NO_STORE_SECURITY_HEADERS: Record<string, string> = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, private",
+  Pragma: "no-cache",
+  "X-Content-Type-Options": "nosniff",
+};
+
+const STORAGE_PATH_REGEX =
+  /^(image|file)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}(\.[a-z0-9]{1,10})?$/;
+
+export function isValidStoragePath(storagePath: string): boolean {
+  if (!storagePath || storagePath.includes("..") || storagePath.includes("\\")) {
+    return false;
+  }
+  return STORAGE_PATH_REGEX.test(storagePath);
+}
+
 const SAFE_INLINE_IMAGE_MIMES = new Set([
   "image/png",
   "image/jpeg",
@@ -103,8 +119,10 @@ export function computeCodeDigest(code: string, secret: string): string {
  * Sanitizes a user-supplied filename for display/download metadata without trusting path segments.
  */
 export function sanitizeOriginalFilename(rawName: string): string {
-  const base = rawName.split(/[/\\]/).pop() ?? "file";
-  const cleaned = base.replace(/[^\w.\-() ]+/g, "_").trim();
+  const withoutNulls = rawName.replace(/\0/g, "").replace(/[\x00-\x1f\x7f]/g, "");
+  const base = withoutNulls.split(/[/\\]/).pop() ?? "file";
+  const noTraversal = base.replace(/\.\.+/g, ".").replace(/^\.+/, "");
+  const cleaned = noTraversal.replace(/[^\w.\-() ]+/g, "_").trim();
   return cleaned.slice(0, 180) || "file";
 }
 

@@ -3,32 +3,48 @@ import {
   CLIPBOARD_TTL_SECONDS,
   MAX_CLIPBOARD_FILE_BYTES,
   MAX_CLIPBOARD_TEXT_CHARS,
+  NO_STORE_SECURITY_HEADERS,
   computeCodeDigest,
   generateSecureSixDigitCode,
   getServerClipboardEnv,
+  isValidStoragePath,
   normalizeMimeType,
   sanitizeOriginalFilename,
 } from "@/lib/server/clipboard-security";
-import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
+import { enforceSendRateLimit, getClientIp } from "@/lib/server/rate-limit";
 import {
   insertFileClipboardItem,
   insertTextClipboardItem,
+  verifyStoredObjectSize,
 } from "@/lib/server/supabase-rest";
 
 const MAX_CODE_ATTEMPTS = 5;
-const STORAGE_PATH_PATTERN =
-  /^(image|file)\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}(\.[a-z0-9]{1,10})?$/;
+
+function jsonNoStore(body: unknown, status: number, extraHeaders?: Record<string, string>) {
+  return NextResponse.json(body, {
+    status,
+    headers: { ...NO_STORE_SECURITY_HEADERS, ...extraHeaders },
+  });
+}
 
 export async function POST(request: Request) {
+  let clipboardCodeSecret: string;
+  try {
+    clipboardCodeSecret = getServerClipboardEnv().clipboardCodeSecret;
+  } catch {
+    return jsonNoStore(
+      { error: "Server clipboard configuration is incomplete." },
+      500
+    );
+  }
+
   const ip = getClientIp(request);
-  const rate = checkRateLimit(`send:${ip}`, 20, 60_000);
+  const rate = await enforceSendRateLimit(ip, { secret: clipboardCodeSecret });
   if (!rate.allowed) {
-    return NextResponse.json(
+    return jsonNoStore(
       { error: "Too many send requests. Please wait a moment and try again." },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rate.retryAfterSeconds) },
-      }
+      429,
+      { "Retry-After": String(rate.retryAfterSeconds) }
     );
   }
 
@@ -36,30 +52,14 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON request body." },
-      { status: 400 }
-    );
+    return jsonNoStore({ error: "Invalid JSON request body." }, 400);
   }
 
   if (!body || typeof body !== "object") {
-    return NextResponse.json(
-      { error: "Request body must be a JSON object." },
-      { status: 400 }
-    );
+    return jsonNoStore({ error: "Request body must be a JSON object." }, 400);
   }
 
   const candidateType = "type" in body ? body.type : undefined;
-
-  let clipboardCodeSecret: string;
-  try {
-    clipboardCodeSecret = getServerClipboardEnv().clipboardCodeSecret;
-  } catch {
-    return NextResponse.json(
-      { error: "Server clipboard configuration is incomplete." },
-      { status: 500 }
-    );
-  }
 
   const expiresAtIso = new Date(
     Date.now() + CLIPBOARD_TTL_SECONDS * 1000
@@ -68,18 +68,18 @@ export async function POST(request: Request) {
   if (candidateType === "text") {
     const candidateText = "text" in body ? body.text : undefined;
     if (typeof candidateText !== "string" || candidateText.trim().length === 0) {
-      return NextResponse.json(
+      return jsonNoStore(
         { error: "Enter or paste non-empty text before sending." },
-        { status: 400 }
+        400
       );
     }
 
     if (candidateText.length > MAX_CLIPBOARD_TEXT_CHARS) {
-      return NextResponse.json(
+      return jsonNoStore(
         {
           error: `Text exceeds the ${MAX_CLIPBOARD_TEXT_CHARS.toLocaleString()}-character limit.`,
         },
-        { status: 400 }
+        400
       );
     }
 
@@ -94,28 +94,28 @@ export async function POST(request: Request) {
       });
 
       if (inserted.ok) {
-        return NextResponse.json(
+        return jsonNoStore(
           {
             code,
             type: "text",
             createdAt: new Date(inserted.row.created_at).getTime(),
             expiresAt: new Date(inserted.row.expires_at).getTime(),
           },
-          { status: 201 }
+          201
         );
       }
 
       if (!inserted.conflict) {
-        return NextResponse.json(
+        return jsonNoStore(
           { error: "Could not save clipboard item. Please try again." },
-          { status: 500 }
+          500
         );
       }
     }
 
-    return NextResponse.json(
+    return jsonNoStore(
       { error: "Unable to allocate a unique retrieval code. Please retry." },
-      { status: 503 }
+      503
     );
   }
 
@@ -131,17 +131,27 @@ export async function POST(request: Request) {
     const rawMime =
       "mimeType" in body && typeof body.mimeType === "string" ? body.mimeType : "";
 
-    if (!STORAGE_PATH_PATTERN.test(storagePath)) {
-      return NextResponse.json(
-        { error: "Invalid storage path." },
-        { status: 400 }
+    if (!isValidStoragePath(storagePath)) {
+      return jsonNoStore({ error: "Invalid storage path." }, 400);
+    }
+
+    if (
+      !Number.isInteger(fileSize) ||
+      fileSize <= 0 ||
+      fileSize > MAX_CLIPBOARD_FILE_BYTES
+    ) {
+      return jsonNoStore(
+        { error: "File size must be between 1 byte and 50 MB." },
+        400
       );
     }
 
-    if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_CLIPBOARD_FILE_BYTES) {
-      return NextResponse.json(
-        { error: "File size must be between 1 byte and 50 MB." },
-        { status: 400 }
+    // Verify the file actually exists in private storage and matches allowed size.
+    const verifiedObject = await verifyStoredObjectSize(storagePath);
+    if (!verifiedObject.ok) {
+      return jsonNoStore(
+        { error: "Uploaded file was not found in private storage." },
+        400
       );
     }
 
@@ -158,41 +168,38 @@ export async function POST(request: Request) {
         storagePath,
         originalFilename,
         mimeType,
-        fileSizeBytes: fileSize,
+        fileSizeBytes: verifiedObject.sizeBytes,
         expiresAtIso,
       });
 
       if (inserted.ok) {
-        return NextResponse.json(
+        return jsonNoStore(
           {
             code,
             type: candidateType,
             fileName: originalFilename,
-            fileSize,
+            fileSize: verifiedObject.sizeBytes,
             mimeType,
             createdAt: new Date(inserted.row.created_at).getTime(),
             expiresAt: new Date(inserted.row.expires_at).getTime(),
           },
-          { status: 201 }
+          201
         );
       }
 
       if (!inserted.conflict) {
-        return NextResponse.json(
+        return jsonNoStore(
           { error: "Could not save file metadata. Please try again." },
-          { status: 500 }
+          500
         );
       }
     }
 
-    return NextResponse.json(
+    return jsonNoStore(
       { error: "Unable to allocate a unique retrieval code. Please retry." },
-      { status: 503 }
+      503
     );
   }
 
-  return NextResponse.json(
-    { error: "Unsupported clipboard content type." },
-    { status: 400 }
-  );
+  return jsonNoStore({ error: "Unsupported clipboard content type." }, 400);
 }

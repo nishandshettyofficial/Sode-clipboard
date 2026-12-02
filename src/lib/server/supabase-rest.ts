@@ -1,5 +1,6 @@
 import {
   CLIPBOARD_BUCKET_NAME,
+  MAX_CLIPBOARD_FILE_BYTES,
   getServerClipboardEnv,
 } from "@/lib/server/clipboard-security";
 
@@ -299,6 +300,37 @@ export async function createSignedStorageUrl(params: {
     fullUrl.searchParams.set("download", params.downloadFilename);
   }
   return { ok: true, signedUrl: fullUrl.toString() };
+}
+
+export async function verifyStoredObjectSize(
+  storagePath: string
+): Promise<{ ok: true; sizeBytes: number } | { ok: false }> {
+  const { supabaseUrl, supabaseSecretKey } = getServerClipboardEnv();
+  try {
+    const response = await fetch(
+      `${supabaseUrl}/storage/v1/object/${CLIPBOARD_BUCKET_NAME}/${storagePath}`,
+      {
+        method: "HEAD",
+        headers: {
+          apikey: supabaseSecretKey,
+          Authorization: `Bearer ${supabaseSecretKey}`,
+        },
+        cache: "no-store",
+      }
+    );
+    if (!response.ok) return { ok: false };
+    const contentLength = Number(response.headers.get("content-length") ?? 0);
+    if (
+      !Number.isFinite(contentLength) ||
+      contentLength <= 0 ||
+      contentLength > MAX_CLIPBOARD_FILE_BYTES
+    ) {
+      return { ok: false };
+    }
+    return { ok: true, sizeBytes: contentLength };
+  } catch {
+    return { ok: false };
+  }
 }
 
 export async function deleteStorageObject(storagePath: string): Promise<boolean> {

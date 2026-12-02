@@ -1,7 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { cleanupExpiredClipboardItems } from "@/lib/server/clipboard-cleanup";
-import { getServerClipboardEnv } from "@/lib/server/clipboard-security";
+import {
+  NO_STORE_SECURITY_HEADERS,
+  getServerClipboardEnv,
+} from "@/lib/server/clipboard-security";
 
 function isAuthorizedCleanupRequest(request: Request): boolean {
   const configuredSecret =
@@ -23,16 +26,22 @@ function isAuthorizedCleanupRequest(request: Request): boolean {
 export async function POST(request: Request) {
   try {
     if (!isAuthorizedCleanupRequest(request)) {
-      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+      return NextResponse.json(
+        { error: "Unauthorized." },
+        { status: 401, headers: NO_STORE_SECURITY_HEADERS }
+      );
     }
   } catch {
     return NextResponse.json(
       { error: "Server cleanup configuration is incomplete." },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_SECURITY_HEADERS }
     );
   }
 
   const summary = await cleanupExpiredClipboardItems();
   const status = summary.ok ? 200 : 207;
-  return NextResponse.json(summary, { status });
+  return NextResponse.json(summary, {
+    status,
+    headers: NO_STORE_SECURITY_HEADERS,
+  });
 }

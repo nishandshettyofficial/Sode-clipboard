@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { getServerClipboardEnv } from "@/lib/server/clipboard-security";
+import {
+  NO_STORE_SECURITY_HEADERS,
+  getServerClipboardEnv,
+} from "@/lib/server/clipboard-security";
+import { enforceUploadChunkRateLimit, getClientIp } from "@/lib/server/rate-limit";
 
 const MAX_CHUNK_BYTES = 3.5 * 1024 * 1024;
 
@@ -15,7 +19,7 @@ function parseUploadId(request: Request): string | null {
 export async function HEAD(request: Request) {
   const uploadId = parseUploadId(request);
   if (!uploadId) {
-    return new NextResponse(null, { status: 400 });
+    return new NextResponse(null, { status: 400, headers: NO_STORE_SECURITY_HEADERS });
   }
 
   const { supabaseUrl, supabaseSecretKey } = getServerClipboardEnv();
@@ -35,27 +39,66 @@ export async function HEAD(request: Request) {
   const offset = upstream.headers.get("upload-offset") ?? "0";
   return new NextResponse(null, {
     status: upstream.status,
-    headers: { "Upload-Offset": offset },
+    headers: { ...NO_STORE_SECURITY_HEADERS, "Upload-Offset": offset },
   });
 }
 
 export async function PATCH(request: Request) {
+  let clipboardCodeSecret: string;
+  let supabaseUrl: string;
+  let supabaseSecretKey: string;
+  try {
+    const env = getServerClipboardEnv();
+    clipboardCodeSecret = env.clipboardCodeSecret;
+    supabaseUrl = env.supabaseUrl;
+    supabaseSecretKey = env.supabaseSecretKey;
+  } catch {
+    return NextResponse.json(
+      { error: "Server clipboard configuration is incomplete." },
+      { status: 500, headers: NO_STORE_SECURITY_HEADERS }
+    );
+  }
+
+  const rate = await enforceUploadChunkRateLimit(getClientIp(request), {
+    secret: clipboardCodeSecret,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many upload chunk requests. Please wait." },
+      {
+        status: 429,
+        headers: {
+          ...NO_STORE_SECURITY_HEADERS,
+          "Retry-After": String(rate.retryAfterSeconds),
+        },
+      }
+    );
+  }
+
   const uploadId = parseUploadId(request);
   if (!uploadId) {
-    return NextResponse.json({ error: "Invalid uploadId." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid uploadId." },
+      { status: 400, headers: NO_STORE_SECURITY_HEADERS }
+    );
   }
 
   const uploadOffset = request.headers.get("upload-offset") ?? "0";
   if (!/^\d+$/.test(uploadOffset)) {
-    return NextResponse.json({ error: "Invalid Upload-Offset." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid Upload-Offset." },
+      { status: 400, headers: NO_STORE_SECURITY_HEADERS }
+    );
   }
 
   const chunkBuffer = await request.arrayBuffer();
   if (chunkBuffer.byteLength === 0 || chunkBuffer.byteLength > MAX_CHUNK_BYTES) {
-    return NextResponse.json({ error: "Invalid chunk size." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid chunk size." },
+      { status: 400, headers: NO_STORE_SECURITY_HEADERS }
+    );
   }
 
-  const { supabaseUrl, supabaseSecretKey } = getServerClipboardEnv();
   const upstream = await fetch(
     `${supabaseUrl}/storage/v1/upload/resumable/${uploadId}`,
     {
@@ -74,14 +117,17 @@ export async function PATCH(request: Request) {
 
   if (!upstream.ok) {
     return NextResponse.json(
-      { error: `Resumable chunk upload failed (${upstream.status}).` },
-      { status: upstream.status }
+      { error: "Resumable chunk upload failed." },
+      { status: upstream.status, headers: NO_STORE_SECURITY_HEADERS }
     );
   }
 
   const nextOffset = upstream.headers.get("upload-offset") ?? "0";
   return NextResponse.json(
     { offset: Number(nextOffset) },
-    { status: 200, headers: { "Upload-Offset": nextOffset } }
+    {
+      status: 200,
+      headers: { ...NO_STORE_SECURITY_HEADERS, "Upload-Offset": nextOffset },
+    }
   );
 }
