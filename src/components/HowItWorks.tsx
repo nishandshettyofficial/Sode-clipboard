@@ -70,13 +70,11 @@ export function HowItWorks() {
                       setActiveStep(index);
                       setIsPlaying(false);
                     }}
-                    className={`flex w-full items-start gap-4 py-4 text-left transition-colors duration-150 ${
-                      selected ? "opacity-100" : "opacity-70 hover:opacity-100"
-                    }`}
+                    className="flex w-full items-start gap-4 py-4 text-left transition-colors duration-150"
                   >
                     <span
                       className={`mt-0.5 font-mono text-xs font-semibold ${
-                        selected ? "text-[#0B162C]" : "text-[#8A94A6]"
+                        selected ? "text-[#0B162C]" : "text-[#4A5363]"
                       }`}
                     >
                       {step.number}

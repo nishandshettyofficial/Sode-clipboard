@@ -333,7 +333,7 @@ export function SendPanel({
               rows={7}
               aria-label="Clipboard text content"
               placeholder="Paste text, links, or code snippets..."
-              className="w-full resize-y bg-transparent px-4 py-3.5 text-sm leading-relaxed text-[#0B162C] placeholder:text-[#8A94A6] focus:outline-none"
+              className="w-full resize-y bg-transparent px-4 py-3.5 text-sm leading-relaxed text-[#0B162C] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-[-2px] focus:outline-[#0B162C]"
             />
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E6EE] bg-white px-3.5 py-2">
               <span className="font-mono text-xs text-[#5B6475]">

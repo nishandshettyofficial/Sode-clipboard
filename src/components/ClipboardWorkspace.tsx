@@ -19,8 +19,12 @@ export function ClipboardWorkspace() {
 
   useEffect(() => {
     if (!sentEntry && retrieveStatus.kind !== "success") return;
+    const immediate = window.setTimeout(() => setNow(Date.now()), 0);
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(immediate);
+      window.clearInterval(timer);
+    };
   }, [sentEntry, retrieveStatus.kind]);
 
   return (

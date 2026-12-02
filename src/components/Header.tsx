@@ -43,7 +43,7 @@ export function Header() {
           type="button"
           onClick={() => setMobileMenuOpen((prev) => !prev)}
           aria-expanded={mobileMenuOpen}
-          aria-controls="mobile-nav"
+          aria-controls={mobileMenuOpen ? "mobile-nav" : undefined}
           aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
           className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E2E6EE] bg-white text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] sm:hidden"
         >
