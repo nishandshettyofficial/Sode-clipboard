@@ -1,0 +1,118 @@
+import { createHmac, randomUUID } from "node:crypto";
+
+export const MAX_CLIPBOARD_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const CLIPBOARD_BUCKET_NAME = "clipboard-files";
+
+export interface ServerClipboardEnv {
+  supabaseUrl: string;
+  supabaseSecretKey: string;
+  clipboardCodeSecret: string;
+}
+
+/**
+ * Reads server-only environment variables for Supabase and HMAC hashing.
+ * Throws if invoked in a browser context or if any required variable is missing.
+ */
+export function getServerClipboardEnv(): ServerClipboardEnv {
+  if (typeof window !== "undefined") {
+    throw new Error("getServerClipboardEnv must only run on the server.");
+  }
+
+  const supabaseUrl = process.env.SUPABASE_URL?.trim();
+  const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY?.trim();
+  const clipboardCodeSecret = process.env.CLIPBOARD_CODE_SECRET?.trim();
+
+  if (!supabaseUrl || !supabaseSecretKey || !clipboardCodeSecret) {
+    throw new Error(
+      "Missing required server environment variables: SUPABASE_URL, SUPABASE_SECRET_KEY, CLIPBOARD_CODE_SECRET."
+    );
+  }
+
+  return {
+    supabaseUrl,
+    supabaseSecretKey,
+    clipboardCodeSecret,
+  };
+}
+
+/**
+ * Computes a keyed HMAC-SHA256 64-character lowercase hex digest for a 6-digit retrieval code.
+ * Never stores or compares retrieval codes in plain text or via unkeyed hashes.
+ */
+export function computeCodeDigest(code: string, secret: string): string {
+  const normalized = code.trim();
+  if (!/^\d{6}$/.test(normalized)) {
+    throw new Error("Retrieval code must be exactly 6 numeric digits.");
+  }
+  if (!secret || secret.length < 16) {
+    throw new Error("CLIPBOARD_CODE_SECRET must be a strong server-side secret.");
+  }
+
+  return createHmac("sha256", secret).update(normalized, "utf8").digest("hex");
+}
+
+/**
+ * Sanitizes a user-supplied filename for display/download metadata without trusting path segments.
+ */
+export function sanitizeOriginalFilename(rawName: string): string {
+  const base = rawName.split(/[/\\]/).pop() ?? "file";
+  const cleaned = base.replace(/[^\w.\-() ]+/g, "_").trim();
+  return cleaned.slice(0, 180) || "file";
+}
+
+/**
+ * Sniffs common image magic bytes so client-provided MIME types and extensions are not trusted blindly.
+ */
+export function detectImageMimeFromBytes(
+  bytes: Uint8Array
+): "image/png" | "image/jpeg" | "image/gif" | "image/webp" | null {
+  if (bytes.length >= 8) {
+    const isPng =
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a;
+    if (isPng) return "image/png";
+  }
+
+  if (bytes.length >= 3) {
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    if (isJpeg) return "image/jpeg";
+  }
+
+  if (bytes.length >= 6) {
+    const header = String.fromCharCode(...bytes.slice(0, 6));
+    if (header === "GIF87a" || header === "GIF89a") {
+      return "image/gif";
+    }
+  }
+
+  if (bytes.length >= 12) {
+    const riff = String.fromCharCode(...bytes.slice(0, 4));
+    const webp = String.fromCharCode(...bytes.slice(8, 12));
+    if (riff === "RIFF" && webp === "WEBP") {
+      return "image/webp";
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Generates an unpredictable private storage path inside the clipboard-files bucket.
+ */
+export function generateUnpredictableStoragePath(
+  contentType: "image" | "file",
+  extension?: string
+): string {
+  const datePrefix = new Date().toISOString().slice(0, 10);
+  const safeExt =
+    extension && /^[a-z0-9]{1,10}$/i.test(extension)
+      ? `.${extension.toLowerCase()}`
+      : "";
+  return `${contentType}/${datePrefix}/${randomUUID()}${safeExt}`;
+}
