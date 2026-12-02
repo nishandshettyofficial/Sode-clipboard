@@ -15,15 +15,12 @@ import {
   DownloadIcon,
   FileIcon,
 } from "@/components/Icons";
-import {
-  formatBytes,
-  formatCountdown,
-  getClipboardEntry,
-} from "@/lib/clipboard-store";
+import { formatBytes, formatCountdown } from "@/lib/clipboard-store";
 import type { ClipboardEntry } from "@/types/clipboard";
 
 export type RetrieveStatus =
   | { kind: "idle" }
+  | { kind: "loading" }
   | { kind: "error"; message: string }
   | { kind: "success"; entry: ClipboardEntry };
 
@@ -44,6 +41,7 @@ export function RetrievePanel({
 }: RetrievePanelProps) {
   const [copiedRetrievedText, setCopiedRetrievedText] = useState(false);
   const digitRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const isLoading = retrieveStatus.kind === "loading";
 
   const handleDigitChange = (index: number, raw: string) => {
     const cleaned = raw.replace(/\D/g, "");
@@ -80,7 +78,7 @@ export function RetrievePanel({
     } else if (event.key === "ArrowRight" && index < 5) {
       digitRefs.current[index + 1]?.focus();
     } else if (event.key === "Enter") {
-      handleRetrieve();
+      void handleRetrieve();
     }
   };
 
@@ -96,7 +94,7 @@ export function RetrievePanel({
     digitRefs.current[Math.min(pasted.length, 5)]?.focus();
   };
 
-  const handleRetrieve = () => {
+  const handleRetrieve = async () => {
     const code = digits.join("");
     if (code.length !== 6) {
       onRetrieveStatusChange({
@@ -106,25 +104,64 @@ export function RetrievePanel({
       return;
     }
 
-    const result = getClipboardEntry(code);
-    if (result.status === "not_found") {
-      onRetrieveStatusChange({
-        kind: "error",
-        message: "No active clip matched that code.",
-      });
-      return;
-    }
-
-    if (result.status === "expired") {
-      onRetrieveStatusChange({
-        kind: "error",
-        message: "This clip expired after 1,000 seconds.",
-      });
-      return;
-    }
-
     setCopiedRetrievedText(false);
-    onRetrieveStatusChange({ kind: "success", entry: result.entry });
+    onRetrieveStatusChange({ kind: "loading" });
+
+    try {
+      const response = await fetch("/api/clipboard/retrieve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          data &&
+          typeof data === "object" &&
+          "error" in data &&
+          typeof data.error === "string"
+            ? data.error
+            : "Unable to retrieve clip.";
+        onRetrieveStatusChange({ kind: "error", message });
+        return;
+      }
+
+      if (
+        !data ||
+        typeof data !== "object" ||
+        !("type" in data) ||
+        data.type !== "text" ||
+        !("text" in data) ||
+        typeof data.text !== "string" ||
+        !("createdAt" in data) ||
+        typeof data.createdAt !== "number" ||
+        !("expiresAt" in data) ||
+        typeof data.expiresAt !== "number"
+      ) {
+        onRetrieveStatusChange({
+          kind: "error",
+          message: "Unexpected response from server.",
+        });
+        return;
+      }
+
+      onRetrieveStatusChange({
+        kind: "success",
+        entry: {
+          code,
+          type: "text",
+          text: data.text,
+          createdAt: data.createdAt,
+          expiresAt: data.expiresAt,
+        },
+      });
+    } catch {
+      onRetrieveStatusChange({
+        kind: "error",
+        message: "Network error while retrieving. Please try again.",
+      });
+    }
   };
 
   const handleCopyRetrievedText = async (text: string) => {
@@ -190,10 +227,11 @@ export function RetrievePanel({
 
           <button
             type="button"
-            onClick={handleRetrieve}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] sm:h-13"
+            onClick={() => void handleRetrieve()}
+            disabled={isLoading}
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 sm:h-13"
           >
-            <span>Retrieve</span>
+            <span>{isLoading ? "Retrieving..." : "Retrieve"}</span>
             <ArrowRightIcon className="h-4 w-4" />
           </button>
         </div>
@@ -206,7 +244,15 @@ export function RetrievePanel({
               Waiting for a code
             </p>
             <p className="mt-1 text-xs text-[#5B6475]">
-              Shared text, images, and files appear here.
+              Shared text appears here once verified.
+            </p>
+          </div>
+        ) : null}
+
+        {retrieveStatus.kind === "loading" ? (
+          <div className="rounded-xl bg-[#F7F8FA] px-4 py-6">
+            <p className="text-sm font-medium text-[#0B162C]">
+              Verifying code...
             </p>
           </div>
         ) : null}

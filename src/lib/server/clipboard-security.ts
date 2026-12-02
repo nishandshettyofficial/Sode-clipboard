@@ -1,6 +1,8 @@
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 
 export const MAX_CLIPBOARD_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_CLIPBOARD_TEXT_CHARS = 50_000;
+export const CLIPBOARD_TTL_SECONDS = 1000;
 export const CLIPBOARD_BUCKET_NAME = "clipboard-files";
 
 export interface ServerClipboardEnv {
@@ -33,6 +35,13 @@ export function getServerClipboardEnv(): ServerClipboardEnv {
     supabaseSecretKey,
     clipboardCodeSecret,
   };
+}
+
+/**
+ * Generates a cryptographically random 6-digit numeric retrieval code (100000–999999).
+ */
+export function generateSecureSixDigitCode(): string {
+  return String(randomInt(100_000, 1_000_000));
 }
 
 /**
