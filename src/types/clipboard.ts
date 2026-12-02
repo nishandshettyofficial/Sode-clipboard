@@ -10,6 +10,9 @@ export interface ClipboardEntry {
   fileSize?: number;
   mimeType?: string;
   dataUrl?: string;
+  downloadUrl?: string;
+  previewUrl?: string | null;
 }
 
 export const CLIPBOARD_TTL_SECONDS = 1000;
+export const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;

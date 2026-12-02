@@ -127,18 +127,7 @@ export function RetrievePanel({
         return;
       }
 
-      if (
-        !data ||
-        typeof data !== "object" ||
-        !("type" in data) ||
-        data.type !== "text" ||
-        !("text" in data) ||
-        typeof data.text !== "string" ||
-        !("createdAt" in data) ||
-        typeof data.createdAt !== "number" ||
-        !("expiresAt" in data) ||
-        typeof data.expiresAt !== "number"
-      ) {
+      if (!data || typeof data !== "object" || !("type" in data)) {
         onRetrieveStatusChange({
           kind: "error",
           message: "Unexpected response from server.",
@@ -146,15 +135,53 @@ export function RetrievePanel({
         return;
       }
 
+      const payload = data as Partial<ClipboardEntry>;
+      if (
+        payload.type === "text" &&
+        typeof payload.text === "string" &&
+        typeof payload.createdAt === "number" &&
+        typeof payload.expiresAt === "number"
+      ) {
+        onRetrieveStatusChange({
+          kind: "success",
+          entry: {
+            code,
+            type: "text",
+            text: payload.text,
+            createdAt: payload.createdAt,
+            expiresAt: payload.expiresAt,
+          },
+        });
+        return;
+      }
+
+      if (
+        (payload.type === "image" || payload.type === "file") &&
+        typeof payload.downloadUrl === "string" &&
+        typeof payload.fileName === "string" &&
+        typeof payload.createdAt === "number" &&
+        typeof payload.expiresAt === "number"
+      ) {
+        onRetrieveStatusChange({
+          kind: "success",
+          entry: {
+            code,
+            type: payload.type,
+            fileName: payload.fileName,
+            fileSize: typeof payload.fileSize === "number" ? payload.fileSize : 0,
+            mimeType: typeof payload.mimeType === "string" ? payload.mimeType : "application/octet-stream",
+            downloadUrl: payload.downloadUrl,
+            previewUrl: typeof payload.previewUrl === "string" ? payload.previewUrl : null,
+            createdAt: payload.createdAt,
+            expiresAt: payload.expiresAt,
+          },
+        });
+        return;
+      }
+
       onRetrieveStatusChange({
-        kind: "success",
-        entry: {
-          code,
-          type: "text",
-          text: data.text,
-          createdAt: data.createdAt,
-          expiresAt: data.expiresAt,
-        },
+        kind: "error",
+        message: "Unexpected response from server.",
       });
     } catch {
       onRetrieveStatusChange({
@@ -172,6 +199,53 @@ export function RetrievePanel({
     } catch {
       setCopiedRetrievedText(false);
     }
+  };
+
+  const renderPreview = (entry: ClipboardEntry) => {
+    if (!entry.previewUrl || !entry.mimeType) return null;
+
+    if (entry.mimeType.startsWith("image/")) {
+      return (
+        <div className="flex max-h-72 items-center justify-center rounded-xl bg-[#F7F8FA] p-3">
+          <Image
+            src={entry.previewUrl}
+            alt={entry.fileName ?? "Retrieved image"}
+            width={800}
+            height={500}
+            unoptimized
+            className="max-h-64 w-auto rounded object-contain"
+          />
+        </div>
+      );
+    }
+
+    if (entry.mimeType.startsWith("video/")) {
+      return (
+        <video
+          src={entry.previewUrl}
+          controls
+          className="max-h-72 w-full rounded-xl bg-[#0B162C]"
+        />
+      );
+    }
+
+    if (entry.mimeType.startsWith("audio/")) {
+      return (
+        <audio src={entry.previewUrl} controls className="w-full" />
+      );
+    }
+
+    if (entry.mimeType === "application/pdf") {
+      return (
+        <iframe
+          src={entry.previewUrl}
+          title={entry.fileName ?? "PDF preview"}
+          className="h-80 w-full rounded-xl border border-[#E2E6EE]"
+        />
+      );
+    }
+
+    return null;
   };
 
   return (
@@ -244,7 +318,7 @@ export function RetrievePanel({
               Waiting for a code
             </p>
             <p className="mt-1 text-xs text-[#5B6475]">
-              Shared text appears here once verified.
+              Shared text, images, and files appear here.
             </p>
           </div>
         ) : null}
@@ -311,58 +385,32 @@ export function RetrievePanel({
               </div>
             ) : null}
 
-            {retrieveStatus.entry.type === "image" &&
-            retrieveStatus.entry.dataUrl ? (
+            {(retrieveStatus.entry.type === "image" ||
+              retrieveStatus.entry.type === "file") &&
+            retrieveStatus.entry.downloadUrl ? (
               <div className="space-y-3">
-                <div className="flex max-h-72 items-center justify-center rounded-xl bg-[#F7F8FA] p-3">
-                  <Image
-                    src={retrieveStatus.entry.dataUrl}
-                    alt={retrieveStatus.entry.fileName ?? "Retrieved image"}
-                    width={800}
-                    height={500}
-                    unoptimized
-                    className="max-h-64 w-auto rounded object-contain"
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="truncate text-xs text-[#5B6475]">
-                    {retrieveStatus.entry.fileName} (
-                    {formatBytes(retrieveStatus.entry.fileSize ?? 0)})
-                  </span>
+                {renderPreview(retrieveStatus.entry)}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F7F8FA] p-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <FileIcon className="h-5 w-5 shrink-0 text-[#0B162C]" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-[#0B162C]">
+                        {retrieveStatus.entry.fileName}
+                      </p>
+                      <p className="font-mono text-xs text-[#5B6475]">
+                        {formatBytes(retrieveStatus.entry.fileSize ?? 0)}
+                      </p>
+                    </div>
+                  </div>
                   <a
-                    href={retrieveStatus.entry.dataUrl}
-                    download={retrieveStatus.entry.fileName ?? "clipbridge-image"}
+                    href={retrieveStatus.entry.downloadUrl}
+                    download={retrieveStatus.entry.fileName ?? "sode-clipboard-file"}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B162C] px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#16294D]"
                   >
                     <DownloadIcon className="h-3.5 w-3.5" />
                     <span>Download</span>
                   </a>
                 </div>
-              </div>
-            ) : null}
-
-            {retrieveStatus.entry.type === "file" &&
-            retrieveStatus.entry.dataUrl ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F7F8FA] p-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <FileIcon className="h-5 w-5 shrink-0 text-[#0B162C]" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-[#0B162C]">
-                      {retrieveStatus.entry.fileName}
-                    </p>
-                    <p className="font-mono text-xs text-[#5B6475]">
-                      {formatBytes(retrieveStatus.entry.fileSize ?? 0)}
-                    </p>
-                  </div>
-                </div>
-                <a
-                  href={retrieveStatus.entry.dataUrl}
-                  download={retrieveStatus.entry.fileName ?? "clipbridge-file"}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B162C] px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#16294D]"
-                >
-                  <DownloadIcon className="h-3.5 w-3.5" />
-                  <span>Download</span>
-                </a>
               </div>
             ) : null}
           </div>

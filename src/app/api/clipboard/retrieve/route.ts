@@ -2,10 +2,15 @@ import { NextResponse } from "next/server";
 import {
   computeCodeDigest,
   getServerClipboardEnv,
+  isSafeInlinePreviewMime,
+  normalizeMimeType,
+  sanitizeOriginalFilename,
 } from "@/lib/server/clipboard-security";
 import { checkRateLimit, getClientIp } from "@/lib/server/rate-limit";
 import {
+  createSignedStorageUrl,
   deleteExpiredClipboardItem,
+  deleteStorageObject,
   findClipboardItemByDigest,
 } from "@/lib/server/supabase-rest";
 
@@ -78,24 +83,84 @@ export async function POST(request: Request) {
   const expiresAtMs = new Date(lookup.row.expires_at).getTime();
   if (Number.isNaN(expiresAtMs) || expiresAtMs <= Date.now()) {
     await deleteExpiredClipboardItem(lookup.row.id);
+    if (lookup.row.storage_path) {
+      await deleteStorageObject(lookup.row.storage_path);
+    }
     return NextResponse.json(
       { error: "This clip expired after 1,000 seconds." },
       { status: 410 }
     );
   }
 
-  if (lookup.row.content_type !== "text" || !lookup.row.text_content) {
+  if (lookup.row.content_type === "text") {
+    if (!lookup.row.text_content) {
+      return NextResponse.json(
+        { error: "Clipboard text is empty." },
+        { status: 404 }
+      );
+    }
+
     return NextResponse.json(
-      { error: "Only text clips are supported right now." },
-      { status: 400 }
+      {
+        code: normalizedCode,
+        type: "text",
+        text: lookup.row.text_content,
+        createdAt: new Date(lookup.row.created_at).getTime(),
+        expiresAt: expiresAtMs,
+      },
+      { status: 200 }
     );
+  }
+
+  if (!lookup.row.storage_path) {
+    return NextResponse.json(
+      { error: "Stored file reference is missing." },
+      { status: 404 }
+    );
+  }
+
+  const sanitizedFilename = sanitizeOriginalFilename(
+    lookup.row.original_filename ?? "file"
+  );
+  const mimeType = normalizeMimeType(lookup.row.mime_type ?? undefined);
+  const remainingSeconds = Math.max(
+    10,
+    Math.ceil((expiresAtMs - Date.now()) / 1000)
+  );
+
+  const downloadSigned = await createSignedStorageUrl({
+    storagePath: lookup.row.storage_path,
+    expiresInSeconds: remainingSeconds,
+    downloadFilename: sanitizedFilename,
+  });
+
+  if (!downloadSigned.ok) {
+    return NextResponse.json(
+      { error: "Could not generate temporary download link." },
+      { status: 500 }
+    );
+  }
+
+  let previewUrl: string | null = null;
+  if (isSafeInlinePreviewMime(mimeType)) {
+    const previewSigned = await createSignedStorageUrl({
+      storagePath: lookup.row.storage_path,
+      expiresInSeconds: remainingSeconds,
+    });
+    if (previewSigned.ok) {
+      previewUrl = previewSigned.signedUrl;
+    }
   }
 
   return NextResponse.json(
     {
       code: normalizedCode,
-      type: "text",
-      text: lookup.row.text_content,
+      type: lookup.row.content_type,
+      fileName: sanitizedFilename,
+      fileSize: lookup.row.file_size_bytes ?? 0,
+      mimeType,
+      downloadUrl: downloadSigned.signedUrl,
+      previewUrl,
       createdAt: new Date(lookup.row.created_at).getTime(),
       expiresAt: expiresAtMs,
     },

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import Image from "next/image";
+import { useRef, useState, type DragEvent } from "react";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -9,9 +10,15 @@ import {
   FileIcon,
   ImageIcon,
   TextIcon,
+  UploadCloudIcon,
 } from "@/components/Icons";
-import { formatCountdown } from "@/lib/clipboard-store";
-import type { ClipboardContentType, ClipboardEntry } from "@/types/clipboard";
+import { formatBytes, formatCountdown, readFileAsDataUrl } from "@/lib/clipboard-store";
+import { uploadClipboardFile } from "@/lib/upload-client";
+import {
+  MAX_FILE_SIZE_BYTES,
+  type ClipboardContentType,
+  type ClipboardEntry,
+} from "@/types/clipboard";
 
 interface SendPanelProps {
   now: number;
@@ -40,9 +47,19 @@ export function SendPanel({
   const [contentType, setContentType] = useState<ClipboardContentType>("text");
   const [textValue, setTextValue] = useState("");
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const [selectedImage, setSelectedImage] = useState<{
+    file: File;
+    previewUrl: string | null;
+  } | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handlePasteFromClipboard = async () => {
     setPasteNotice(null);
@@ -63,66 +80,129 @@ export function SendPanel({
     }
   };
 
+  const handleImageFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setSendError("Image exceeds the 50 MB maximum limit.");
+      return;
+    }
+    setSendError(null);
+    const isPreviewable = [
+      "image/png",
+      "image/jpeg",
+      "image/gif",
+      "image/webp",
+    ].includes(file.type.toLowerCase());
+    const previewUrl = isPreviewable ? await readFileAsDataUrl(file) : null;
+    setSelectedImage({ file, previewUrl });
+  };
+
+  const handleGenericFile = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setSendError("File exceeds the 50 MB maximum limit.");
+      return;
+    }
+    setSendError(null);
+    setSelectedFile(file);
+  };
+
+  const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const dropped = event.dataTransfer.files?.[0];
+    if (!dropped) return;
+    if (contentType === "image") {
+      await handleImageFile(dropped);
+    } else if (contentType === "file") {
+      handleGenericFile(dropped);
+    }
+  };
+
   const handleSend = async () => {
     setSendError(null);
     setPasteNotice(null);
 
-    if (contentType !== "text") {
-      setSendError("Image and file sharing will be enabled in the next step.");
+    if (contentType === "text") {
+      if (!textValue.trim()) {
+        setSendError("Enter or paste text first.");
+        return;
+      }
+      setIsSending(true);
+      try {
+        const response = await fetch("/api/clipboard/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ type: "text", text: textValue }),
+        });
+
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const message =
+            data &&
+            typeof data === "object" &&
+            "error" in data &&
+            typeof data.error === "string"
+              ? data.error
+              : "Could not send text. Please try again.";
+          setSendError(message);
+          return;
+        }
+
+        if (
+          !data ||
+          typeof data !== "object" ||
+          !("code" in data) ||
+          typeof data.code !== "string" ||
+          !("createdAt" in data) ||
+          typeof data.createdAt !== "number" ||
+          !("expiresAt" in data) ||
+          typeof data.expiresAt !== "number"
+        ) {
+          setSendError("Unexpected response from server.");
+          return;
+        }
+
+        onSent({
+          code: data.code,
+          type: "text",
+          text: textValue,
+          createdAt: data.createdAt,
+          expiresAt: data.expiresAt,
+        });
+      } catch {
+        setSendError("Network error while sending. Please try again.");
+      } finally {
+        setIsSending(false);
+      }
       return;
     }
 
-    if (!textValue.trim()) {
-      setSendError("Enter or paste text first.");
+    const activeFile =
+      contentType === "image" ? selectedImage?.file : selectedFile;
+    if (!activeFile) {
+      setSendError(
+        contentType === "image"
+          ? "Choose or drop an image first."
+          : "Choose or drop a file first."
+      );
       return;
     }
 
     setIsSending(true);
+    setUploadProgress(0);
     try {
-      const response = await fetch("/api/clipboard/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "text", text: textValue }),
+      const entry = await uploadClipboardFile(activeFile, (pct) => {
+        setUploadProgress(pct);
       });
-
-      const data: unknown = await response.json().catch(() => null);
-      if (!response.ok) {
-        const message =
-          data &&
-          typeof data === "object" &&
-          "error" in data &&
-          typeof data.error === "string"
-            ? data.error
-            : "Could not send text. Please try again.";
-        setSendError(message);
-        return;
-      }
-
-      if (
-        !data ||
-        typeof data !== "object" ||
-        !("code" in data) ||
-        typeof data.code !== "string" ||
-        !("createdAt" in data) ||
-        typeof data.createdAt !== "number" ||
-        !("expiresAt" in data) ||
-        typeof data.expiresAt !== "number"
-      ) {
-        setSendError("Unexpected response from server.");
-        return;
-      }
-
-      onSent({
-        code: data.code,
-        type: "text",
-        text: textValue,
-        createdAt: data.createdAt,
-        expiresAt: data.expiresAt,
-      });
-    } catch {
-      setSendError("Network error while sending. Please try again.");
+      onSent(entry);
+    } catch (err) {
+      setSendError(
+        err instanceof Error ? err.message : "Upload failed. Please try again."
+      );
     } finally {
       setIsSending(false);
+      setUploadProgress(null);
     }
   };
 
@@ -138,6 +218,9 @@ export function SendPanel({
 
   const handleReset = () => {
     setTextValue("");
+    setSelectedImage(null);
+    setSelectedFile(null);
+    setUploadProgress(null);
     setSendError(null);
     setPasteNotice(null);
     setCopiedCode(false);
@@ -282,16 +365,156 @@ export function SendPanel({
             <p className="text-xs text-[#5B6475]">{pasteNotice}</p>
           ) : null}
         </div>
-      ) : (
-        <div className="rounded-xl bg-[#F7F8FA] px-5 py-10">
-          <p className="text-sm font-medium text-[#0B162C]">
-            {contentType === "image" ? "Image" : "File"} sharing is coming next
-          </p>
-          <p className="mt-1 text-xs text-[#5B6475]">
-            Text sharing is live now. Switch to Text to share snippets across devices.
-          </p>
+      ) : null}
+
+      {contentType === "image" ? (
+        <div>
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(e) => void handleImageFile(e.target.files?.[0])}
+          />
+          {selectedImage ? (
+            <div className="overflow-hidden rounded-xl bg-[#F7F8FA]">
+              {selectedImage.previewUrl ? (
+                <div className="flex max-h-72 w-full items-center justify-center p-4">
+                  <Image
+                    src={selectedImage.previewUrl}
+                    alt={selectedImage.file.name}
+                    width={800}
+                    height={500}
+                    unoptimized
+                    className="max-h-64 w-auto rounded-lg object-contain"
+                  />
+                </div>
+              ) : null}
+              <div className="flex items-center justify-between gap-3 border-t border-[#E2E6EE] px-4 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-[#0B162C]">
+                    {selectedImage.file.name}
+                  </p>
+                  <p className="font-mono text-xs text-[#5B6475]">
+                    {formatBytes(selectedImage.file.size)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedImage(null)}
+                  disabled={isSending}
+                  className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7]"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={`flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center transition-colors duration-150 ${
+                isDragging
+                  ? "border-[#0B162C] bg-[#F0F4FA]"
+                  : "border-[#CBD3E1] bg-[#FAFBFD]"
+              }`}
+            >
+              <UploadCloudIcon className="h-8 w-8 text-[#0B162C]" />
+              <p className="mt-3 text-sm font-medium text-[#0B162C]">
+                Drop image (max 50 MB)
+              </p>
+              <button
+                type="button"
+                onClick={() => imageInputRef.current?.click()}
+                className="mt-3 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7]"
+              >
+                Browse
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      ) : null}
+
+      {contentType === "file" ? (
+        <div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="sr-only"
+            onChange={(e) => handleGenericFile(e.target.files?.[0])}
+          />
+          {selectedFile ? (
+            <div className="flex items-center justify-between gap-4 rounded-xl bg-[#F7F8FA] px-4 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-[#0B162C] ring-1 ring-[#E2E6EE]">
+                  <FileIcon className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-[#0B162C]">
+                    {selectedFile.name}
+                  </p>
+                  <p className="font-mono text-xs text-[#5B6475]">
+                    {formatBytes(selectedFile.size)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFile(null)}
+                disabled={isSending}
+                className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7]"
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              className={`flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center transition-colors duration-150 ${
+                isDragging
+                  ? "border-[#0B162C] bg-[#F0F4FA]"
+                  : "border-[#CBD3E1] bg-[#FAFBFD]"
+              }`}
+            >
+              <UploadCloudIcon className="h-8 w-8 text-[#0B162C]" />
+              <p className="mt-3 text-sm font-medium text-[#0B162C]">
+                Drop file (max 50 MB)
+              </p>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="mt-3 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7]"
+              >
+                Browse
+              </button>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {uploadProgress !== null ? (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs text-[#5B6475]">
+            <span>Uploading</span>
+            <span className="font-mono">{uploadProgress}%</span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EEF1F6]">
+            <div
+              className="h-full bg-[#0B162C] transition-[width] duration-150"
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
+        </div>
+      ) : null}
 
       {sendError ? (
         <p role="alert" className="text-xs font-medium text-[#B42318]">
@@ -301,15 +524,15 @@ export function SendPanel({
 
       <div className="flex flex-col-reverse items-stretch justify-between gap-3 border-t border-[#E2E6EE] pt-4 sm:flex-row sm:items-center">
         <p className="text-xs text-[#5B6475]">
-          Expires after <span className="font-medium text-[#0B162C]">1,000 seconds</span>.
+          Expires in <span className="font-medium text-[#0B162C]">1,000s</span>.
         </p>
         <button
           type="button"
-          onClick={handleSend}
-          disabled={isSending || contentType !== "text"}
+          onClick={() => void handleSend()}
+          disabled={isSending}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <span>{isSending ? "Sending..." : "Send"}</span>
+          <span>{isSending ? "Uploading..." : "Send"}</span>
           <ArrowRightIcon className="h-4 w-4" />
         </button>
       </div>

@@ -1,9 +1,48 @@
 import { createHmac, randomInt, randomUUID } from "node:crypto";
 
-export const MAX_CLIPBOARD_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_CLIPBOARD_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_CLIPBOARD_TEXT_CHARS = 50_000;
 export const CLIPBOARD_TTL_SECONDS = 1000;
 export const CLIPBOARD_BUCKET_NAME = "clipboard-files";
+
+const SAFE_INLINE_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
+
+const SAFE_INLINE_PREVIEW_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "video/mp4",
+  "video/webm",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/wav",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/webm",
+  "application/pdf",
+]);
+
+export function normalizeMimeType(rawMime: string | undefined): string {
+  const base = (rawMime ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!base || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(base)) {
+    return "application/octet-stream";
+  }
+  return base;
+}
+
+export function isSafeInlineImageMime(mimeType: string): boolean {
+  return SAFE_INLINE_IMAGE_MIMES.has(normalizeMimeType(mimeType));
+}
+
+export function isSafeInlinePreviewMime(mimeType: string): boolean {
+  return SAFE_INLINE_PREVIEW_MIMES.has(normalizeMimeType(mimeType));
+}
 
 export interface ServerClipboardEnv {
   supabaseUrl: string;

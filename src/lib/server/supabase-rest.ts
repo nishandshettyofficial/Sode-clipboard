@@ -1,4 +1,7 @@
-import { getServerClipboardEnv } from "@/lib/server/clipboard-security";
+import {
+  CLIPBOARD_BUCKET_NAME,
+  getServerClipboardEnv,
+} from "@/lib/server/clipboard-security";
 
 export interface ClipboardItemRow {
   id: string;
@@ -67,6 +70,57 @@ export async function insertTextClipboardItem(params: {
   };
 }
 
+export async function insertFileClipboardItem(params: {
+  codeDigest: string;
+  contentType: "image" | "file";
+  storagePath: string;
+  originalFilename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  expiresAtIso: string;
+}): Promise<
+  | { ok: true; row: ClipboardItemRow }
+  | { ok: false; conflict: boolean; message: string }
+> {
+  const { supabaseUrl } = getServerClipboardEnv();
+  const response = await fetch(`${supabaseUrl}/rest/v1/clipboard_items`, {
+    method: "POST",
+    headers: buildSupabaseHeaders({
+      Prefer: "return=representation",
+    }),
+    body: JSON.stringify({
+      code_digest: params.codeDigest,
+      content_type: params.contentType,
+      storage_path: params.storagePath,
+      original_filename: params.originalFilename,
+      mime_type: params.mimeType,
+      file_size_bytes: params.fileSizeBytes,
+      expires_at: params.expiresAtIso,
+    }),
+    cache: "no-store",
+  });
+
+  if (response.ok) {
+    const rows = (await response.json()) as ClipboardItemRow[];
+    const row = rows[0];
+    if (!row) {
+      return { ok: false, conflict: false, message: "No record returned from database." };
+    }
+    return { ok: true, row };
+  }
+
+  const errorText = await response.text();
+  if (response.status === 409 || errorText.includes("23505")) {
+    return { ok: false, conflict: true, message: "Code digest collision." };
+  }
+
+  return {
+    ok: false,
+    conflict: false,
+    message: `Database insert failed (${response.status}).`,
+  };
+}
+
 export async function findClipboardItemByDigest(
   codeDigest: string
 ): Promise<
@@ -109,4 +163,112 @@ export async function deleteExpiredClipboardItem(id: string): Promise<void> {
     headers: buildSupabaseHeaders(),
     cache: "no-store",
   }).catch(() => undefined);
+}
+
+export async function createSignedUploadUrl(
+  storagePath: string
+): Promise<{ ok: true; uploadUrl: string } | { ok: false; message: string }> {
+  const { supabaseUrl } = getServerClipboardEnv();
+  const response = await fetch(
+    `${supabaseUrl}/storage/v1/object/upload/sign/${CLIPBOARD_BUCKET_NAME}/${storagePath}`,
+    {
+      method: "POST",
+      headers: buildSupabaseHeaders(),
+      body: JSON.stringify({}),
+      cache: "no-store",
+    }
+  );
+
+  if (!response.ok) {
+    return { ok: false, message: `Failed to create signed upload URL (${response.status}).` };
+  }
+
+  const data = (await response.json()) as { url?: string };
+  if (!data.url) {
+    return { ok: false, message: "Signed upload URL missing from storage response." };
+  }
+
+  return { ok: true, uploadUrl: `${supabaseUrl}/storage/v1${data.url}` };
+}
+
+export async function createTusUploadSession(params: {
+  storagePath: string;
+  fileSize: number;
+  mimeType: string;
+}): Promise<{ ok: true; uploadId: string } | { ok: false; message: string }> {
+  const { supabaseUrl, supabaseSecretKey } = getServerClipboardEnv();
+  const b64 = (value: string) => Buffer.from(value, "utf8").toString("base64");
+
+  const response = await fetch(`${supabaseUrl}/storage/v1/upload/resumable`, {
+    method: "POST",
+    headers: {
+      apikey: supabaseSecretKey,
+      Authorization: `Bearer ${supabaseSecretKey}`,
+      "Tus-Resumable": "1.0.0",
+      "Upload-Length": String(params.fileSize),
+      "Upload-Metadata": `bucketName ${b64(CLIPBOARD_BUCKET_NAME)},objectName ${b64(params.storagePath)},contentType ${b64(params.mimeType)}`,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    return { ok: false, message: `Failed to initialize resumable upload (${response.status}).` };
+  }
+
+  const location = response.headers.get("location");
+  const uploadId = location?.split("/upload/resumable/")[1]?.trim();
+  if (!uploadId) {
+    return { ok: false, message: "Resumable upload ID missing from storage response." };
+  }
+
+  return { ok: true, uploadId };
+}
+
+export async function createSignedStorageUrl(params: {
+  storagePath: string;
+  expiresInSeconds: number;
+  downloadFilename?: string;
+}): Promise<{ ok: true; signedUrl: string } | { ok: false; message: string }> {
+  const { supabaseUrl } = getServerClipboardEnv();
+  const response = await fetch(
+    `${supabaseUrl}/storage/v1/object/sign/${CLIPBOARD_BUCKET_NAME}/${params.storagePath}`,
+    {
+      method: "POST",
+      headers: buildSupabaseHeaders(),
+      body: JSON.stringify({
+        expiresIn: Math.max(10, params.expiresInSeconds),
+      }),
+      cache: "no-store",
+    }
+  );
+
+  if (!response.ok) {
+    return { ok: false, message: `Failed to sign download URL (${response.status}).` };
+  }
+
+  const data = (await response.json()) as { signedURL?: string };
+  if (!data.signedURL) {
+    return { ok: false, message: "Signed download URL missing from storage response." };
+  }
+
+  const fullUrl = new URL(`${supabaseUrl}/storage/v1${data.signedURL}`);
+  if (params.downloadFilename) {
+    fullUrl.searchParams.set("download", params.downloadFilename);
+  }
+  return { ok: true, signedUrl: fullUrl.toString() };
+}
+
+export async function deleteStorageObject(storagePath: string): Promise<void> {
+  const { supabaseUrl, supabaseSecretKey } = getServerClipboardEnv();
+  await fetch(
+    `${supabaseUrl}/storage/v1/object/${CLIPBOARD_BUCKET_NAME}/${storagePath}`,
+    {
+      method: "DELETE",
+      headers: {
+        apikey: supabaseSecretKey,
+        Authorization: `Bearer ${supabaseSecretKey}`,
+      },
+      cache: "no-store",
+    }
+  ).catch(() => undefined);
 }
