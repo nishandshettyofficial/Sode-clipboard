@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isClipboardItemExpired } from "@/lib/server/clipboard-cleanup";
 import {
   computeCodeDigest,
   getServerClipboardEnv,
@@ -80,11 +81,14 @@ export async function POST(request: Request) {
     );
   }
 
+  const nowMs = Date.now();
   const expiresAtMs = new Date(lookup.row.expires_at).getTime();
-  if (Number.isNaN(expiresAtMs) || expiresAtMs <= Date.now()) {
-    await deleteExpiredClipboardItem(lookup.row.id);
-    if (lookup.row.storage_path) {
-      await deleteStorageObject(lookup.row.storage_path);
+  if (isClipboardItemExpired(lookup.row.expires_at, nowMs)) {
+    const fileCleaned = lookup.row.storage_path
+      ? await deleteStorageObject(lookup.row.storage_path)
+      : true;
+    if (fileCleaned) {
+      await deleteExpiredClipboardItem(lookup.row.id, new Date(nowMs).toISOString());
     }
     return NextResponse.json(
       { error: "This clip expired after 1,000 seconds." },

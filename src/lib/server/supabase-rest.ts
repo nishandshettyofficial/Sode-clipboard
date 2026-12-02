@@ -153,16 +153,59 @@ export async function findClipboardItemByDigest(
   return { ok: true, row: rows[0] ?? null };
 }
 
-export async function deleteExpiredClipboardItem(id: string): Promise<void> {
+export async function fetchExpiredClipboardItems(
+  nowIso: string,
+  limit = 100
+): Promise<
+  | { ok: true; rows: ClipboardItemRow[] }
+  | { ok: false; message: string }
+> {
+  const { supabaseUrl } = getServerClipboardEnv();
+  const url = new URL(`${supabaseUrl}/rest/v1/clipboard_items`);
+  url.searchParams.set("expires_at", `lte.${nowIso}`);
+  url.searchParams.set(
+    "select",
+    "id,code_digest,content_type,text_content,storage_path,original_filename,mime_type,file_size_bytes,created_at,expires_at"
+  );
+  url.searchParams.set("order", "expires_at.asc");
+  url.searchParams.set("limit", String(limit));
+
+  const response = await fetch(url.toString(), {
+    method: "GET",
+    headers: buildSupabaseHeaders(),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    return {
+      ok: false,
+      message: `Failed to query expired items (${response.status}).`,
+    };
+  }
+
+  const rows = (await response.json()) as ClipboardItemRow[];
+  return { ok: true, rows };
+}
+
+export async function deleteExpiredClipboardItem(
+  id: string,
+  nowIso = new Date().toISOString()
+): Promise<boolean> {
   const { supabaseUrl } = getServerClipboardEnv();
   const url = new URL(`${supabaseUrl}/rest/v1/clipboard_items`);
   url.searchParams.set("id", `eq.${id}`);
+  url.searchParams.set("expires_at", `lte.${nowIso}`);
 
-  await fetch(url.toString(), {
-    method: "DELETE",
-    headers: buildSupabaseHeaders(),
-    cache: "no-store",
-  }).catch(() => undefined);
+  try {
+    const response = await fetch(url.toString(), {
+      method: "DELETE",
+      headers: buildSupabaseHeaders(),
+      cache: "no-store",
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function createSignedUploadUrl(
@@ -258,17 +301,22 @@ export async function createSignedStorageUrl(params: {
   return { ok: true, signedUrl: fullUrl.toString() };
 }
 
-export async function deleteStorageObject(storagePath: string): Promise<void> {
+export async function deleteStorageObject(storagePath: string): Promise<boolean> {
   const { supabaseUrl, supabaseSecretKey } = getServerClipboardEnv();
-  await fetch(
-    `${supabaseUrl}/storage/v1/object/${CLIPBOARD_BUCKET_NAME}/${storagePath}`,
-    {
-      method: "DELETE",
-      headers: {
-        apikey: supabaseSecretKey,
-        Authorization: `Bearer ${supabaseSecretKey}`,
-      },
-      cache: "no-store",
-    }
-  ).catch(() => undefined);
+  try {
+    const response = await fetch(
+      `${supabaseUrl}/storage/v1/object/${CLIPBOARD_BUCKET_NAME}/${storagePath}`,
+      {
+        method: "DELETE",
+        headers: {
+          apikey: supabaseSecretKey,
+          Authorization: `Bearer ${supabaseSecretKey}`,
+        },
+        cache: "no-store",
+      }
+    );
+    return response.ok || response.status === 404;
+  } catch {
+    return false;
+  }
 }
