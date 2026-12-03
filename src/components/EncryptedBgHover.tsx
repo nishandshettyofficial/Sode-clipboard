@@ -54,20 +54,21 @@ export function EncryptedBgHover() {
         if (dist > maxReach) continue;
 
         const angle = Math.atan2(dy, dx);
-        const lobe =
-          1 +
-          0.32 * Math.sin(angle * 3 + 0.7) +
-          0.22 * Math.cos(angle * 5 - 1.1);
-        const localRadius = BASE_RADIUS * lobe;
+        const edgeWobble = 1 + 0.08 * Math.sin(angle * 4 + 0.5);
+        const localRadius = BASE_RADIUS * edgeWobble;
         if (dist > localRadius) continue;
 
-        const falloff = 1 - dist / localRadius;
+        const normDist = dist / localRadius;
         const jitter = cellHash(col, row);
 
-        // Scatter: drop more cells toward the outer edge for an uneven, non-circular silhouette.
-        if (jitter > falloff * 1.15) continue;
+        // Dense inside the circle; lightly scattered only near the outer rim.
+        if (normDist > 0.72) {
+          const edgeRatio = (normDist - 0.72) / 0.28;
+          if (jitter < edgeRatio * 0.92) continue;
+        }
 
-        const alpha = Math.min(0.88, Math.max(0.14, falloff * (0.45 + jitter * 0.6)));
+        const falloff = 1 - normDist;
+        const alpha = Math.min(0.9, Math.max(0.18, 0.25 + falloff * 0.7));
         const ch = CHARS.charAt(Math.floor(Math.random() * CHARS.length));
 
         ctx.fillStyle = `rgba(11, 22, 44, ${alpha.toFixed(2)})`;
