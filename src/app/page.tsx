@@ -1,6 +1,7 @@
 import { AboutSection } from "@/components/AboutSection";
 import { ClickSpark } from "@/components/ClickSpark";
 import { ClipboardWorkspace } from "@/components/ClipboardWorkspace";
+import { EncryptedBgHover } from "@/components/EncryptedBgHover";
 import { Header } from "@/components/Header";
 import { HowItWorks } from "@/components/HowItWorks";
 
@@ -21,7 +22,8 @@ export default function Home() {
       duration={320}
       className="flex min-h-full flex-col bg-[#F7F8FA]"
     >
-      <div id="home" className="flex min-h-full flex-col">
+      <EncryptedBgHover />
+      <div id="home" className="relative z-10 flex min-h-full flex-col">
         <Header />
 
         <main className="flex-1">
