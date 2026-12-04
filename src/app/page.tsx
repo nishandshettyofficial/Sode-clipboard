@@ -23,7 +23,7 @@ export default function Home() {
       className="bg-dot-grid flex min-h-full flex-col"
     >
       <SmartAimingCursor />
-      <div id="home" className="relative z-10 flex min-h-full flex-col">
+      <div id="home" className="relative flex min-h-full flex-col">
         <Header />
 
         <main className="flex-1">

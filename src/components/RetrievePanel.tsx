@@ -275,7 +275,8 @@ export function RetrievePanel({
 
         <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
           <div
-            className="grid flex-1 grid-cols-6 gap-2"
+            data-cursor-clear="true"
+            className="relative z-20 grid flex-1 grid-cols-6 gap-2"
             role="group"
             aria-label="Six-digit retrieval code"
           >
@@ -311,7 +312,10 @@ export function RetrievePanel({
         </div>
       </div>
 
-      <div className="border-t border-[#E2E6EE] pt-5 dark:border-neutral-800">
+      <div
+        data-cursor-clear="true"
+        className="relative z-20 border-t border-[#E2E6EE] bg-white pt-5 dark:border-neutral-800 dark:bg-neutral-950"
+      >
         {retrieveStatus.kind === "idle" ? (
           <div className="rounded-xl bg-[#F7F8FA] px-4 py-6 dark:bg-black">
             <p className="text-sm font-medium text-[#0B162C] dark:text-neutral-100">

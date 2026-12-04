@@ -118,7 +118,11 @@ export function SmartAimingCursor() {
       if (targetEl?.closest("[data-cursor-clear='true']")) {
         lockedElRef.current = null;
         targetRef.current.opacity = 0;
-        ensureLoop();
+        currentRef.current.opacity = 0;
+        if (boxRef.current) boxRef.current.style.opacity = "0";
+        if (dotRef.current) dotRef.current.style.opacity = "0";
+        if (hLineRef.current) hLineRef.current.style.opacity = "0";
+        if (vLineRef.current) vLineRef.current.style.opacity = "0";
         return;
       }
 
@@ -156,7 +160,7 @@ export function SmartAimingCursor() {
   }, []);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-40">
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-15">
       <span
         ref={hLineRef}
         className="absolute top-0 left-0 h-px w-full bg-[#0B162C]/15 opacity-0 dark:bg-slate-200/15"

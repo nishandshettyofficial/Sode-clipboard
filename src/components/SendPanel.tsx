@@ -322,7 +322,7 @@ export function SendPanel({
       </div>
 
       {contentType === "text" ? (
-        <div className="space-y-2.5">
+        <div data-cursor-clear="true" className="relative z-20 space-y-2.5">
           <div className="overflow-hidden rounded-xl bg-[#F7F8FA] ring-1 ring-[#E2E6EE] focus-within:bg-white focus-within:ring-[#0B162C] dark:bg-black dark:ring-neutral-800 dark:focus-within:bg-neutral-950 dark:focus-within:ring-neutral-300">
             <textarea
               value={textValue}
@@ -368,7 +368,7 @@ export function SendPanel({
       ) : null}
 
       {contentType === "image" ? (
-        <div>
+        <div data-cursor-clear="true" className="relative z-20">
           <input
             ref={imageInputRef}
             type="file"
@@ -440,7 +440,7 @@ export function SendPanel({
       ) : null}
 
       {contentType === "file" ? (
-        <div>
+        <div data-cursor-clear="true" className="relative z-20">
           <input
             ref={fileInputRef}
             type="file"
