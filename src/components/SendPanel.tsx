@@ -12,6 +12,7 @@ import {
   TextIcon,
   UploadCloudIcon,
 } from "@/components/Icons";
+import { ShareQrCard } from "@/components/ShareQrCard";
 import { formatBytes, formatCountdown, readFileAsDataUrl } from "@/lib/clipboard-store";
 import { uploadClipboardFile } from "@/lib/upload-client";
 import {
@@ -230,48 +231,56 @@ export function SendPanel({
   if (sentEntry) {
     return (
       <div role="tabpanel" className="animate-panel-enter space-y-6 p-5 sm:p-7">
-        <div className="inline-flex items-center gap-2 rounded-full bg-[#F4F7FB] px-3.5 py-1 text-xs font-medium text-[#0B162C]">
-          <CheckIcon className="h-3.5 w-3.5" />
-          <span>Ready to retrieve</span>
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-5">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#F4F7FB] px-3.5 py-1 text-xs font-medium text-[#0B162C] dark:bg-neutral-900 dark:text-neutral-100">
+              <CheckIcon className="h-3.5 w-3.5" />
+              <span>Ready to retrieve</span>
+            </div>
+
+            <div>
+              <p className="text-sm text-[#5B6475] dark:text-neutral-400">
+                Retrieval code
+              </p>
+              <p className="mt-2 font-mono text-4xl font-semibold tracking-[0.2em] text-[#0B162C] dark:text-neutral-100 sm:text-5xl">
+                {sentEntry.code}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => handleCopyCode(sentEntry.code)}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0B162C] px-4 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#16294D] dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
+              >
+                {copiedCode ? (
+                  <>
+                    <CheckIcon className="h-4 w-4" />
+                    <span>Code copied</span>
+                  </>
+                ) : (
+                  <>
+                    <CopyIcon className="h-4 w-4" />
+                    <span>Copy code</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onTestRetrieve(sentEntry.code)}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#E2E6EE] bg-white px-4 py-2.5 text-sm font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+              >
+                <span>Open in Retrieve</span>
+                <ArrowRightIcon className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <ShareQrCard code={sentEntry.code} />
         </div>
 
-        <div>
-          <p className="text-sm text-[#5B6475]">Retrieval code</p>
-          <p className="mt-2 font-mono text-4xl font-semibold tracking-[0.2em] text-[#0B162C] sm:text-5xl">
-            {sentEntry.code}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => handleCopyCode(sentEntry.code)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0B162C] px-4 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#16294D]"
-          >
-            {copiedCode ? (
-              <>
-                <CheckIcon className="h-4 w-4" />
-                <span>Code copied</span>
-              </>
-            ) : (
-              <>
-                <CopyIcon className="h-4 w-4" />
-                <span>Copy code</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onTestRetrieve(sentEntry.code)}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#E2E6EE] bg-white px-4 py-2.5 text-sm font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7]"
-          >
-            <span>Open in Retrieve</span>
-            <ArrowRightIcon className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="flex flex-col items-start justify-between gap-2 border-t border-[#E2E6EE] pt-4 text-xs text-[#5B6475] sm:flex-row sm:items-center">
+        <div className="flex flex-col items-start justify-between gap-2 border-t border-[#E2E6EE] pt-4 text-xs text-[#5B6475] dark:border-neutral-800 dark:text-neutral-400 sm:flex-row sm:items-center">
           <span className="inline-flex items-center gap-1.5 font-mono">
             <ClockIcon className="h-3.5 w-3.5" />
             Expires in {formatCountdown(sentEntry.expiresAt, now)}
@@ -279,7 +288,7 @@ export function SendPanel({
           <button
             type="button"
             onClick={handleReset}
-            className="font-medium text-[#0B162C] underline underline-offset-4 transition-opacity duration-150 hover:opacity-75"
+            className="font-medium text-[#0B162C] underline underline-offset-4 transition-opacity duration-150 hover:opacity-75 dark:text-neutral-100"
           >
             Send another
           </button>

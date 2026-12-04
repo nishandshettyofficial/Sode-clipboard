@@ -216,3 +216,17 @@ export function CloseIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function QrCodeIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" {...props}>
+      <rect x="3" y="3" width="5.5" height="5.5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="11.5" y="3" width="5.5" height="5.5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="3" y="11.5" width="5.5" height="5.5" rx="1" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M11.5 11.5h2v2h-2zM15 11.5h2v2h-2zM11.5 15h2v2h-2zM15 15h2v2h-2z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}

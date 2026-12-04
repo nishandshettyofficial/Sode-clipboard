@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EyesFollowCursor } from "@/components/EyesFollowCursor";
 import { ClockIcon } from "@/components/Icons";
 import { RetrievePanel, type RetrieveStatus } from "@/components/RetrievePanel";
 import { SendPanel } from "@/components/SendPanel";
+import { extractCodeFromQrPayload } from "@/lib/qr";
 import { CLIPBOARD_TTL_SECONDS, type ClipboardEntry } from "@/types/clipboard";
 
 type WorkspaceTab = "send" | "retrieve";
@@ -17,6 +18,120 @@ export function ClipboardWorkspace() {
     kind: "idle",
   });
   const [now, setNow] = useState(0);
+
+  const retrieveByCode = useCallback(async (rawCode: string) => {
+    const code = rawCode.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setRetrieveStatus({
+        kind: "error",
+        message: "Enter all 6 digits.",
+      });
+      return;
+    }
+
+    setRetrieveStatus({ kind: "loading" });
+
+    try {
+      const response = await fetch("/api/clipboard/retrieve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          data &&
+          typeof data === "object" &&
+          "error" in data &&
+          typeof data.error === "string"
+            ? data.error
+            : "Unable to retrieve clip.";
+        setRetrieveStatus({ kind: "error", message });
+        return;
+      }
+
+      if (!data || typeof data !== "object" || !("type" in data)) {
+        setRetrieveStatus({
+          kind: "error",
+          message: "Unexpected response from server.",
+        });
+        return;
+      }
+
+      const payload = data as Partial<ClipboardEntry>;
+      if (
+        payload.type === "text" &&
+        typeof payload.text === "string" &&
+        typeof payload.createdAt === "number" &&
+        typeof payload.expiresAt === "number"
+      ) {
+        setRetrieveStatus({
+          kind: "success",
+          entry: {
+            code,
+            type: "text",
+            text: payload.text,
+            createdAt: payload.createdAt,
+            expiresAt: payload.expiresAt,
+          },
+        });
+        return;
+      }
+
+      if (
+        (payload.type === "image" || payload.type === "file") &&
+        typeof payload.downloadUrl === "string" &&
+        typeof payload.fileName === "string" &&
+        typeof payload.createdAt === "number" &&
+        typeof payload.expiresAt === "number"
+      ) {
+        setRetrieveStatus({
+          kind: "success",
+          entry: {
+            code,
+            type: payload.type,
+            fileName: payload.fileName,
+            fileSize: typeof payload.fileSize === "number" ? payload.fileSize : 0,
+            mimeType:
+              typeof payload.mimeType === "string"
+                ? payload.mimeType
+                : "application/octet-stream",
+            downloadUrl: payload.downloadUrl,
+            previewUrl:
+              typeof payload.previewUrl === "string" ? payload.previewUrl : null,
+            createdAt: payload.createdAt,
+            expiresAt: payload.expiresAt,
+          },
+        });
+        return;
+      }
+
+      setRetrieveStatus({
+        kind: "error",
+        message: "Unexpected response from server.",
+      });
+    } catch {
+      setRetrieveStatus({
+        kind: "error",
+        message: "Network error while retrieving. Please try again.",
+      });
+    }
+  }, []);
+
+  // Auto-retrieve when opened via a QR code URL (e.g. /?code=123456)
+  useEffect(() => {
+    const codeFromUrl = extractCodeFromQrPayload(window.location.search);
+    if (!codeFromUrl) return;
+
+    const timer = window.setTimeout(() => {
+      setActiveTab("retrieve");
+      setDigits(codeFromUrl.split(""));
+      void retrieveByCode(codeFromUrl);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [retrieveByCode]);
 
   useEffect(() => {
     if (!sentEntry && retrieveStatus.kind !== "success") return;
@@ -84,6 +199,7 @@ export function ClipboardWorkspace() {
             onTestRetrieve={(code) => {
               setDigits(code.split(""));
               setActiveTab("retrieve");
+              void retrieveByCode(code);
             }}
           />
         ) : (
@@ -92,7 +208,11 @@ export function ClipboardWorkspace() {
             digits={digits}
             onDigitsChange={setDigits}
             retrieveStatus={retrieveStatus}
-            onRetrieveStatusChange={setRetrieveStatus}
+            onRetrieveCode={retrieveByCode}
+            onReset={() => {
+              setDigits(["", "", "", "", "", ""]);
+              setRetrieveStatus({ kind: "idle" });
+            }}
           />
         )}
         </div>
