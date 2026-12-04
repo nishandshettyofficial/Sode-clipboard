@@ -62,3 +62,50 @@ test("QR encode and jsQR decode round-trip extracts the exact 6-digit code", () 
   assert.equal(decoded.data, payload);
   assert.equal(extractCodeFromQrPayload(decoded.data), "592041");
 });
+
+test("dot-module QR matrix with circular dots remains decodable by jsQR", () => {
+  const payload = buildRetrievalUrl("https://sode-clipboard.vercel.app", "814209");
+  const qr = QRCode.create(payload, { errorCorrectionLevel: "M" });
+  const modules = qr.modules;
+  const scale = 10;
+  const margin = 3;
+  const dim = (modules.size + margin * 2) * scale;
+  const rgba = new Uint8ClampedArray(dim * dim * 4);
+
+  // Fill white background
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = 255;
+    rgba[i + 1] = 255;
+    rgba[i + 2] = 255;
+    rgba[i + 3] = 255;
+  }
+
+  // Draw circular dot modules + solid finder blocks
+  for (let row = 0; row < modules.size; row += 1) {
+    for (let col = 0; col < modules.size; col += 1) {
+      if (!modules.get(row, col)) continue;
+      const cx = (margin + col + 0.5) * scale;
+      const cy = (margin + row + 0.5) * scale;
+      const r = scale * 0.5;
+      const isFinder =
+        (row < 7 && col < 7) ||
+        (row < 7 && col >= modules.size - 7) ||
+        (row >= modules.size - 7 && col < 7);
+
+      for (let py = Math.floor((margin + row) * scale); py < (margin + row + 1) * scale; py += 1) {
+        for (let px = Math.floor((margin + col) * scale); px < (margin + col + 1) * scale; px += 1) {
+          if (isFinder || Math.hypot(px + 0.5 - cx, py + 0.5 - cy) <= r) {
+            const idx = (py * dim + px) * 4;
+            rgba[idx] = 11;
+            rgba[idx + 1] = 22;
+            rgba[idx + 2] = 44;
+          }
+        }
+      }
+    }
+  }
+
+  const decoded = jsQR(rgba, dim, dim);
+  assert.ok(decoded?.data);
+  assert.equal(extractCodeFromQrPayload(decoded.data), "814209");
+});
