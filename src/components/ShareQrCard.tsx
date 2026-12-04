@@ -8,6 +8,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { DownloadIcon } from "@/components/Icons";
 import { buildRetrievalUrl } from "@/lib/qr";
 
@@ -106,15 +107,53 @@ function renderDotQrDataUrl(url: string): string {
   return canvas.toDataURL("image/png");
 }
 
+function StickerFace({
+  code,
+  qrDataUrl,
+  isBackFlap = false,
+}: {
+  code: string;
+  qrDataUrl: string | null;
+  isBackFlap?: boolean;
+}) {
+  return (
+    <div
+      className={`flex w-44 flex-col items-center gap-2 rounded-xl border border-[#E2E6EE] bg-white p-3.5 dark:border-neutral-800 ${
+        isBackFlap
+          ? "bg-gradient-to-b from-[#F1F4F9] to-white dark:from-neutral-800 dark:to-neutral-900"
+          : "dark:bg-neutral-950"
+      }`}
+    >
+      <div className="flex h-36 w-36 items-center justify-center rounded-xl bg-white p-2 ring-1 ring-[#E2E6EE] dark:ring-neutral-800">
+        {qrDataUrl ? (
+          <Image
+            src={qrDataUrl}
+            alt={isBackFlap ? "" : `QR code for retrieval code ${code}`}
+            width={144}
+            height={144}
+            unoptimized
+            draggable={false}
+            className="h-full w-full object-contain"
+          />
+        ) : (
+          <span className="text-xs text-[#5B6475]">Generating QR...</span>
+        )}
+      </div>
+      <span className="font-mono text-[10px] tracking-wide text-[#5B6475] dark:text-neutral-400">
+        {code} · Drag sticker
+      </span>
+    </div>
+  );
+}
+
 export function ShareQrCard({ code }: ShareQrCardProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const [peelAmount, setPeelAmount] = useState(0);
   const [detachedPos, setDetachedPos] = useState<{ x: number; y: number } | null>(
     null
   );
   const [isDragging, setIsDragging] = useState(false);
 
-  const cardRef = useRef<HTMLDivElement>(null);
+  const stickerRef = useRef<HTMLDivElement>(null);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
@@ -131,40 +170,13 @@ export function ShareQrCard({ code }: ShareQrCardProps) {
     return () => window.clearTimeout(timer);
   }, [code]);
 
-  // Subtle proximity peel when pointer approaches the QR sticker
-  useEffect(() => {
-    const onMouseMove = (event: MouseEvent) => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-      }
-      const el = cardRef.current;
-      if (!el || isDragging) return;
-
-      const rect = el.getBoundingClientRect();
-      const nearX = Math.max(rect.left, Math.min(event.clientX, rect.right));
-      const nearY = Math.max(rect.top, Math.min(event.clientY, rect.bottom));
-      const dist = Math.hypot(event.clientX - nearX, event.clientY - nearY);
-
-      if (dist > 90) {
-        setPeelAmount(0);
-      } else {
-        const next = Math.min(1, Math.max(0.25, 1 - dist / 90));
-        setPeelAmount(Number(next.toFixed(2)));
-      }
-    };
-
-    window.addEventListener("mousemove", onMouseMove, { passive: true });
-    return () => window.removeEventListener("mousemove", onMouseMove);
-  }, [isDragging]);
-
-  // Global drag listeners when sticker is being peeled & moved
   useEffect(() => {
     if (!isDragging) return;
 
     const onPointerMove = (event: PointerEvent) => {
-      const card = cardRef.current;
-      const w = card?.offsetWidth ?? 176;
-      const h = card?.offsetHeight ?? 210;
+      const el = stickerRef.current;
+      const w = el?.offsetWidth ?? 176;
+      const h = el?.offsetHeight ?? 196;
       const margin = 12;
       const maxX = Math.max(margin, window.innerWidth - w - margin);
       const maxY = Math.max(margin, window.innerHeight - h - margin);
@@ -201,7 +213,7 @@ export function ShareQrCard({ code }: ShareQrCardProps) {
       return;
     }
 
-    const rect = cardRef.current?.getBoundingClientRect();
+    const rect = stickerRef.current?.getBoundingClientRect();
     if (!rect) return;
 
     dragOffsetRef.current = {
@@ -213,91 +225,71 @@ export function ShareQrCard({ code }: ShareQrCardProps) {
       setDetachedPos({ x: rect.left, y: rect.top });
     }
     setIsDragging(true);
-    setPeelAmount(1);
   };
 
-  const peelFoldSize = isDragging ? 26 : Math.round(peelAmount * 22);
-  const tiltDeg = isDragging ? -2.5 : Number((-peelAmount * 1.4).toFixed(2));
+  const stickerNode = (
+    <div
+      ref={stickerRef}
+      data-cursor-clear="true"
+      data-peeling={isDragging ? "true" : "false"}
+      onPointerDown={handlePointerDown}
+      style={
+        detachedPos
+          ? {
+              position: "fixed",
+              left: `${detachedPos.x}px`,
+              top: `${detachedPos.y}px`,
+              zIndex: 50,
+            }
+          : undefined
+      }
+      className={`sticker-peel-container w-44 ${
+        isDragging ? "cursor-grabbing" : "cursor-grab"
+      }`}
+    >
+      <div className="sticker-peel-shadow" aria-hidden="true" />
+      <div className="sticker-peel-main">
+        <StickerFace code={code} qrDataUrl={qrDataUrl} />
+      </div>
+      <div className="sticker-peel-flap" aria-hidden="true">
+        <StickerFace code={code} qrDataUrl={qrDataUrl} isBackFlap />
+      </div>
+    </div>
+  );
 
   return (
-    <>
+    <div className="flex flex-col items-center gap-2.5">
       {detachedPos ? (
-        <div className="flex h-52 w-44 items-center justify-center rounded-xl border border-dashed border-[#CBD3E1] bg-[#FAFBFD] p-4 text-center dark:border-neutral-800 dark:bg-black">
+        <div className="flex h-48 w-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#CBD3E1] bg-[#FAFBFD] p-4 text-center dark:border-neutral-800 dark:bg-black">
+          <p className="text-xs text-[#5B6475] dark:text-neutral-400">
+            QR sticker placed
+          </p>
           <button
             type="button"
-            onClick={() => {
-              setDetachedPos(null);
-              setPeelAmount(0);
-            }}
+            onClick={() => setDetachedPos(null)}
             className="rounded-lg border border-[#E2E6EE] bg-white px-3 py-1.5 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
           >
             Dock QR back
           </button>
         </div>
+      ) : (
+        stickerNode
+      )}
+
+      {detachedPos && typeof document !== "undefined"
+        ? createPortal(stickerNode, document.body)
+        : null}
+
+      {qrDataUrl ? (
+        <a
+          href={qrDataUrl}
+          download={`sode-clipboard-${code}.png`}
+          className="inline-flex w-44 items-center justify-center gap-1.5 rounded-lg border border-[#E2E6EE] bg-white px-3 py-1.5 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+        >
+          <DownloadIcon className="h-3.5 w-3.5" />
+          <span>Download QR</span>
+        </a>
       ) : null}
-
-      <div
-        ref={cardRef}
-        data-cursor-clear="true"
-        onPointerDown={handlePointerDown}
-        style={{
-          ...(detachedPos
-            ? {
-                position: "fixed",
-                left: `${detachedPos.x}px`,
-                top: `${detachedPos.y}px`,
-                zIndex: 45,
-              }
-            : undefined),
-          transform: `rotate(${tiltDeg}deg) scale(${isDragging ? 1.04 : 1 + peelAmount * 0.015})`,
-        }}
-        className={`relative flex w-44 touch-none select-none flex-col items-center gap-2.5 rounded-xl border border-[#E2E6EE] bg-[#FAFBFD] p-3.5 transition-[transform,box-shadow] duration-200 ease-out dark:border-neutral-800 dark:bg-neutral-950 ${
-          isDragging
-            ? "cursor-grabbing shadow-[0_22px_42px_-14px_rgba(11,22,44,0.38)]"
-            : "cursor-grab shadow-[0_6px_18px_-10px_rgba(11,22,44,0.18)]"
-        }`}
-      >
-        {/* Sticker peel corner flap */}
-        <span
-          aria-hidden="true"
-          style={{
-            width: `${peelFoldSize}px`,
-            height: `${peelFoldSize}px`,
-          }}
-          className="pointer-events-none absolute top-0 right-0 rounded-bl-lg bg-gradient-to-bl from-[#E2E6EE] via-white to-[#CBD3E1] shadow-[-2px_2px_6px_rgba(11,22,44,0.16)] transition-[width,height] duration-200 ease-out dark:from-neutral-700 dark:via-neutral-800 dark:to-neutral-900"
-        />
-
-        <div className="flex h-36 w-36 items-center justify-center rounded-xl bg-white p-2 ring-1 ring-[#E2E6EE] dark:ring-neutral-800">
-          {qrDataUrl ? (
-            <Image
-              src={qrDataUrl}
-              alt={`QR code for retrieval code ${code}`}
-              width={144}
-              height={144}
-              unoptimized
-              draggable={false}
-              className="h-full w-full object-contain"
-            />
-          ) : (
-            <span className="text-xs text-[#5B6475]">Generating QR...</span>
-          )}
-        </div>
-
-        <p className="font-mono text-[10px] tracking-wide text-[#5B6475] dark:text-neutral-400">
-          Drag sticker anywhere
-        </p>
-
-        {qrDataUrl ? (
-          <a
-            href={qrDataUrl}
-            download={`sode-clipboard-${code}.png`}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E2E6EE] bg-white px-3 py-1.5 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
-          >
-            <DownloadIcon className="h-3.5 w-3.5" />
-            <span>Download QR</span>
-          </a>
-        ) : null}
-      </div>
-    </>
+    </div>
   );
 }
