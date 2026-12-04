@@ -294,7 +294,7 @@ export function RetrievePanel({
                 onKeyDown={(e) => handleDigitKeyDown(index, e)}
                 onPaste={handleDigitPaste}
                 aria-label={`Digit ${index + 1}`}
-                className="otp-digit-input h-12 w-full rounded-xl border border-[#CBD3E1] bg-[#FAFBFD] font-mono text-lg font-semibold text-[#0B162C] transition-colors duration-150 focus:border-[#0B162C] focus:bg-white focus:outline-none dark:border-[#293854] dark:bg-[#0B1324] dark:text-slate-100 dark:focus:border-slate-300 dark:focus:bg-[#111C33] sm:h-13 sm:text-xl"
+                className="otp-digit-input h-12 w-full rounded-xl border border-[#CBD3E1] bg-[#FAFBFD] font-mono text-lg font-semibold text-[#0B162C] transition-colors duration-150 focus:border-[#0B162C] focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:focus:border-neutral-300 dark:focus:bg-neutral-900 sm:h-13 sm:text-xl"
               />
             ))}
           </div>
@@ -303,7 +303,7 @@ export function RetrievePanel({
             type="button"
             onClick={() => void handleRetrieve()}
             disabled={isLoading}
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-100 dark:text-[#0B162C] dark:hover:bg-white sm:h-13"
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-neutral-100 dark:text-black dark:hover:bg-white sm:h-13"
           >
             <span>{isLoading ? "Retrieving..." : "Retrieve"}</span>
             <ArrowRightIcon className="h-4 w-4" />
@@ -311,21 +311,21 @@ export function RetrievePanel({
         </div>
       </div>
 
-      <div className="border-t border-[#E2E6EE] pt-5 dark:border-[#1E293B]">
+      <div className="border-t border-[#E2E6EE] pt-5 dark:border-neutral-800">
         {retrieveStatus.kind === "idle" ? (
-          <div className="rounded-xl bg-[#F7F8FA] px-4 py-6 dark:bg-[#0B1324]">
-            <p className="text-sm font-medium text-[#0B162C] dark:text-slate-100">
+          <div className="rounded-xl bg-[#F7F8FA] px-4 py-6 dark:bg-black">
+            <p className="text-sm font-medium text-[#0B162C] dark:text-neutral-100">
               Waiting for a code
             </p>
-            <p className="mt-1 text-xs text-[#5B6475] dark:text-slate-400">
+            <p className="mt-1 text-xs text-[#5B6475] dark:text-neutral-400">
               Shared text, images, and files appear here.
             </p>
           </div>
         ) : null}
 
         {retrieveStatus.kind === "loading" ? (
-          <div className="rounded-xl bg-[#F7F8FA] px-4 py-6 dark:bg-[#0B1324]">
-            <p className="text-sm font-medium text-[#0B162C] dark:text-slate-100">
+          <div className="rounded-xl bg-[#F7F8FA] px-4 py-6 dark:bg-black">
+            <p className="text-sm font-medium text-[#0B162C] dark:text-neutral-100">
               Verifying code...
             </p>
           </div>
