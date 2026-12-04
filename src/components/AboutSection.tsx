@@ -5,19 +5,19 @@ export function AboutSection() {
     <>
       <section
         id="about"
-        className="mx-auto w-full max-w-5xl scroll-mt-20 border-t border-[#E2E6EE] px-4 py-16 sm:px-6 sm:py-20"
+        className="mx-auto w-full max-w-5xl scroll-mt-20 border-t border-[#E2E6EE] px-4 py-16 dark:border-[#1E293B] sm:px-6 sm:py-20"
       >
         <div className="grid gap-8 md:grid-cols-12">
           <div className="md:col-span-5">
-            <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#5B6475]">
+            <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#5B6475] dark:text-slate-400">
               About
             </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[#0B162C]">
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[#0B162C] dark:text-slate-100">
               Quick handoffs between screens.
             </h2>
           </div>
 
-          <div className="space-y-3 text-sm leading-relaxed text-[#5B6475] md:col-span-7">
+          <div className="space-y-3 text-sm leading-relaxed text-[#5B6475] dark:text-slate-400 md:col-span-7">
             <p>
               Move snippets, screenshots, or files between devices without
               signing in or emailing attachments to yourself.
@@ -29,9 +29,9 @@ export function AboutSection() {
         </div>
       </section>
 
-      <footer className="mt-auto border-t border-[#E2E6EE] bg-white">
-        <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#5B6475] sm:flex-row sm:items-center sm:px-6">
-          <div className="inline-flex items-center gap-2 text-[#0B162C]">
+      <footer className="mt-auto border-t border-[#E2E6EE] bg-white dark:border-[#1E293B] dark:bg-[#0F172A]">
+        <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#5B6475] dark:text-slate-400 sm:flex-row sm:items-center sm:px-6">
+          <div className="inline-flex items-center gap-2 text-[#0B162C] dark:text-slate-100">
             <ClipBridgeMark className="h-4 w-4" />
             <span className="font-semibold">ClipBridge</span>
           </div>

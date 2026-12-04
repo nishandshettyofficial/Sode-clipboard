@@ -65,6 +65,8 @@ export function EncryptedBgHover() {
         );
 
         const phaseStep = Math.floor(curr.phase);
+        const isDarkMode = document.documentElement.classList.contains("dark");
+        const rgb = isDarkMode ? "203, 213, 225" : "11, 22, 44";
 
         for (let row = minRow; row <= maxRow; row += 1) {
           const y = row * CELL_H;
@@ -89,7 +91,7 @@ export function EncryptedBgHover() {
             const alpha = Math.min(0.88, falloff * 0.92 * curr.alpha);
             if (alpha < 0.02) continue;
 
-            ctx.fillStyle = `rgba(11, 22, 44, ${alpha.toFixed(2)})`;
+            ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(2)})`;
             ctx.fillText(charForCell(col, row, phaseStep), x, y);
           }
         }

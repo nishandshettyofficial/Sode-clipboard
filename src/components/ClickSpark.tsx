@@ -146,11 +146,13 @@ export function ClickSpark({
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
 
-    // Use lighter spark on dark-navy primary buttons so contrast stays crisp.
+    // Use lighter spark on dark-navy surfaces or in dark mode so contrast stays crisp.
     const isDarkButton =
       interactive instanceof HTMLElement &&
       interactive.className.includes("bg-[#0B162C]");
-    const color = isDarkButton ? darkSurfaceSparkColor : sparkColor;
+    const isDarkTheme = document.documentElement.classList.contains("dark");
+    const color =
+      isDarkButton || isDarkTheme ? darkSurfaceSparkColor : sparkColor;
 
     const now = performance.now();
     const newSparks: Spark[] = Array.from({ length: sparkCount }, (_, i) => ({

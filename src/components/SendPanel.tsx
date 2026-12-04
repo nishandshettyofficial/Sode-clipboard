@@ -290,7 +290,7 @@ export function SendPanel({
 
   return (
     <div role="tabpanel" className="animate-panel-enter space-y-5 p-5 sm:p-7">
-      <div className="inline-flex rounded-xl bg-[#F1F3F7] p-1">
+      <div className="inline-flex rounded-xl bg-[#F1F3F7] p-1 dark:bg-[#091122]">
         {CONTENT_TYPES.map((type) => {
           const active = contentType === type.id;
           return (
@@ -304,8 +304,8 @@ export function SendPanel({
               }}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 ${
                 active
-                  ? "bg-white text-[#0B162C] shadow-xs"
-                  : "text-[#5B6475] hover:text-[#0B162C]"
+                  ? "bg-white text-[#0B162C] shadow-xs dark:bg-[#162036] dark:text-slate-100"
+                  : "text-[#5B6475] hover:text-[#0B162C] dark:text-slate-400 dark:hover:text-slate-100"
               }`}
             >
               {type.id === "text" ? (
@@ -323,7 +323,7 @@ export function SendPanel({
 
       {contentType === "text" ? (
         <div className="space-y-2.5">
-          <div className="overflow-hidden rounded-xl bg-[#F7F8FA] ring-1 ring-[#E2E6EE] focus-within:bg-white focus-within:ring-[#0B162C]">
+          <div className="overflow-hidden rounded-xl bg-[#F7F8FA] ring-1 ring-[#E2E6EE] focus-within:bg-white focus-within:ring-[#0B162C] dark:bg-[#0B1324] dark:ring-[#1E293B] dark:focus-within:bg-[#0F172A] dark:focus-within:ring-slate-300">
             <textarea
               value={textValue}
               onChange={(e) => {
@@ -333,17 +333,17 @@ export function SendPanel({
               rows={7}
               aria-label="Clipboard text content"
               placeholder="Paste text, links, or code snippets..."
-              className="w-full resize-y bg-transparent px-4 py-3.5 text-sm leading-relaxed text-[#0B162C] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-[-2px] focus:outline-[#0B162C]"
+              className="w-full resize-y bg-transparent px-4 py-3.5 text-sm leading-relaxed text-[#0B162C] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-[-2px] focus:outline-[#0B162C] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:outline-slate-200"
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E6EE] bg-white px-3.5 py-2">
-              <span className="font-mono text-xs text-[#5B6475]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E6EE] bg-white px-3.5 py-2 dark:border-[#1E293B] dark:bg-[#0F172A]">
+              <span className="font-mono text-xs text-[#5B6475] dark:text-slate-400">
                 {textValue.length.toLocaleString()} chars
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handlePasteFromClipboard}
-                  className="rounded-lg bg-[#F1F3F7] px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#E5E9F0]"
+                  className="rounded-lg bg-[#F1F3F7] px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#E5E9F0] dark:bg-[#162036] dark:text-slate-100 dark:hover:bg-[#1E2B45]"
                 >
                   Paste from clipboard
                 </button>
@@ -354,7 +354,7 @@ export function SendPanel({
                     setPasteNotice(null);
                   }}
                   disabled={!textValue}
-                  className="rounded-lg px-2.5 py-1 text-xs font-medium text-[#5B6475] transition-colors duration-150 hover:bg-[#F1F3F7] hover:text-[#0B162C] disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-lg px-2.5 py-1 text-xs font-medium text-[#5B6475] transition-colors duration-150 hover:bg-[#F1F3F7] hover:text-[#0B162C] disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-[#162036] dark:hover:text-slate-100"
                 >
                   Clear
                 </button>
@@ -362,7 +362,7 @@ export function SendPanel({
             </div>
           </div>
           {pasteNotice ? (
-            <p className="text-xs text-[#5B6475]">{pasteNotice}</p>
+            <p className="text-xs text-[#5B6475] dark:text-slate-400">{pasteNotice}</p>
           ) : null}
         </div>
       ) : null}
@@ -522,15 +522,15 @@ export function SendPanel({
         </p>
       ) : null}
 
-      <div className="flex flex-col-reverse items-stretch justify-between gap-3 border-t border-[#E2E6EE] pt-4 sm:flex-row sm:items-center">
-        <p className="text-xs text-[#5B6475]">
-          Expires in <span className="font-medium text-[#0B162C]">1,000s</span>.
+      <div className="flex flex-col-reverse items-stretch justify-between gap-3 border-t border-[#E2E6EE] pt-4 dark:border-[#1E293B] sm:flex-row sm:items-center">
+        <p className="text-xs text-[#5B6475] dark:text-slate-400">
+          Expires in <span className="font-medium text-[#0B162C] dark:text-slate-100">1,000s</span>.
         </p>
         <button
           type="button"
           onClick={() => void handleSend()}
           disabled={isSending}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-100 dark:text-[#0B162C] dark:hover:bg-white"
         >
           <span>{isSending ? "Uploading..." : "Send"}</span>
           <ArrowRightIcon className="h-4 w-4" />

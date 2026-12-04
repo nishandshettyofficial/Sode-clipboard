@@ -29,12 +29,12 @@ export function ClipboardWorkspace() {
 
   return (
     <section aria-label="Clipboard workspace" className="mx-auto w-full max-w-3xl">
-      <div className="overflow-hidden rounded-2xl border border-[#E2E6EE] bg-white shadow-[0_14px_40px_-20px_rgba(11,22,44,0.16)]">
-        <div className="flex items-center justify-between border-b border-[#E2E6EE] bg-[#FAFBFD] px-4 py-3 sm:px-6">
+      <div className="overflow-hidden rounded-2xl border border-[#E2E6EE] bg-white shadow-[0_14px_40px_-20px_rgba(11,22,44,0.16)] dark:border-[#1E293B] dark:bg-[#0F172A] dark:shadow-[0_14px_40px_-20px_rgba(0,0,0,0.65)]">
+        <div className="flex items-center justify-between border-b border-[#E2E6EE] bg-[#FAFBFD] px-4 py-3 dark:border-[#1E293B] dark:bg-[#111C33] sm:px-6">
           <div
             role="tablist"
             aria-label="Clipboard mode"
-            className="inline-flex rounded-xl bg-[#EEF1F6] p-1"
+            className="inline-flex rounded-xl bg-[#EEF1F6] p-1 dark:bg-[#091122]"
           >
             <button
               type="button"
@@ -43,8 +43,8 @@ export function ClipboardWorkspace() {
               onClick={() => setActiveTab("send")}
               className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors duration-150 ${
                 activeTab === "send"
-                  ? "bg-[#0B162C] text-white shadow-xs"
-                  : "text-[#5B6475] hover:text-[#0B162C]"
+                  ? "bg-[#0B162C] text-white shadow-xs dark:bg-slate-100 dark:text-[#0B162C]"
+                  : "text-[#5B6475] hover:text-[#0B162C] dark:text-slate-400 dark:hover:text-slate-100"
               }`}
             >
               Send
@@ -56,16 +56,16 @@ export function ClipboardWorkspace() {
               onClick={() => setActiveTab("retrieve")}
               className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors duration-150 ${
                 activeTab === "retrieve"
-                  ? "bg-[#0B162C] text-white shadow-xs"
-                  : "text-[#5B6475] hover:text-[#0B162C]"
+                  ? "bg-[#0B162C] text-white shadow-xs dark:bg-slate-100 dark:text-[#0B162C]"
+                  : "text-[#5B6475] hover:text-[#0B162C] dark:text-slate-400 dark:hover:text-slate-100"
               }`}
             >
               Retrieve
             </button>
           </div>
 
-          <div className="hidden items-center gap-1.5 text-xs font-medium text-[#5B6475] sm:flex">
-            <ClockIcon className="h-3.5 w-3.5 text-[#0B162C]" />
+          <div className="hidden items-center gap-1.5 text-xs font-medium text-[#5B6475] dark:text-slate-400 sm:flex">
+            <ClockIcon className="h-3.5 w-3.5 text-[#0B162C] dark:text-slate-300" />
             <span>{CLIPBOARD_TTL_SECONDS.toLocaleString()}s expiry</span>
           </div>
         </div>

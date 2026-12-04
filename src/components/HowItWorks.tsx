@@ -51,15 +51,15 @@ export function HowItWorks() {
       <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
         <div className="space-y-6 lg:col-span-6">
           <div>
-            <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#5B6475]">
+            <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#5B6475] dark:text-slate-400">
               How it works
             </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[#0B162C] sm:text-3xl">
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-[#0B162C] dark:text-slate-100 sm:text-3xl">
               Three steps, zero pairing.
             </h2>
           </div>
 
-          <ol className="divide-y divide-[#E2E6EE] border-y border-[#E2E6EE]">
+          <ol className="divide-y divide-[#E2E6EE] border-y border-[#E2E6EE] dark:divide-[#1E293B] dark:border-[#1E293B]">
             {STEPS.map((step, index) => {
               const selected = activeStep === index;
               return (
@@ -74,16 +74,18 @@ export function HowItWorks() {
                   >
                     <span
                       className={`mt-0.5 font-mono text-xs font-semibold ${
-                        selected ? "text-[#0B162C]" : "text-[#4A5363]"
+                        selected
+                          ? "text-[#0B162C] dark:text-slate-100"
+                          : "text-[#4A5363] dark:text-slate-400"
                       }`}
                     >
                       {step.number}
                     </span>
                     <div>
-                      <p className="text-sm font-semibold text-[#0B162C]">
+                      <p className="text-sm font-semibold text-[#0B162C] dark:text-slate-100">
                         {step.title}
                       </p>
-                      <p className="mt-1 text-sm leading-relaxed text-[#5B6475]">
+                      <p className="mt-1 text-sm leading-relaxed text-[#5B6475] dark:text-slate-400">
                         {step.description}
                       </p>
                     </div>
@@ -96,20 +98,20 @@ export function HowItWorks() {
 
         {/* Stageshow-style miniature product walkthrough */}
         <div className="lg:col-span-6">
-          <div className="overflow-hidden rounded-2xl border border-[#E2E6EE] bg-white shadow-[0_12px_32px_-20px_rgba(11,22,44,0.16)]">
-            <div className="flex items-center justify-between border-b border-[#E2E6EE] bg-[#FAFBFD] px-4 py-2.5">
+          <div className="overflow-hidden rounded-2xl border border-[#E2E6EE] bg-white shadow-[0_12px_32px_-20px_rgba(11,22,44,0.16)] dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <div className="flex items-center justify-between border-b border-[#E2E6EE] bg-[#FAFBFD] px-4 py-2.5 dark:border-[#1E293B] dark:bg-[#111C33]">
               <div className="flex items-center gap-1.5" aria-hidden="true">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#D7DCE5]" />
-                <span className="h-2.5 w-2.5 rounded-full bg-[#D7DCE5]" />
-                <span className="h-2.5 w-2.5 rounded-full bg-[#D7DCE5]" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#D7DCE5] dark:bg-slate-600" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#D7DCE5] dark:bg-slate-600" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[#D7DCE5] dark:bg-slate-600" />
               </div>
-              <span className="font-mono text-[11px] text-[#5B6475]">
+              <span className="font-mono text-[11px] text-[#5B6475] dark:text-slate-400">
                 clipbridge.app
               </span>
               <button
                 type="button"
                 onClick={() => setIsPlaying((prev) => !prev)}
-                className="rounded-md border border-[#E2E6EE] bg-white px-2 py-0.5 text-[11px] font-medium text-[#5B6475] transition-colors duration-150 hover:text-[#0B162C]"
+                className="rounded-md border border-[#E2E6EE] bg-white px-2 py-0.5 text-[11px] font-medium text-[#5B6475] transition-colors duration-150 hover:text-[#0B162C] dark:border-[#1E293B] dark:bg-[#0F172A] dark:text-slate-300 dark:hover:text-white"
               >
                 {isPlaying ? "Pause" : "Play"}
               </button>
@@ -119,20 +121,20 @@ export function HowItWorks() {
               {activeStep === 0 ? (
                 <div className="animate-panel-enter space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="rounded-md bg-[#0B162C] px-2.5 py-1 text-xs font-medium text-white">
+                    <span className="rounded-md bg-[#0B162C] px-2.5 py-1 text-xs font-medium text-white dark:bg-slate-100 dark:text-[#0B162C]">
                       Send
                     </span>
-                    <div className="h-2 w-20 rounded bg-[#EEF1F6]" />
+                    <div className="h-2 w-20 rounded bg-[#EEF1F6] dark:bg-[#1E293B]" />
                   </div>
-                  <div className="rounded-xl border border-[#E2E6EE] bg-[#FAFBFD] p-4">
-                    <p className="font-mono text-xs text-[#0B162C]">
+                  <div className="rounded-xl border border-[#E2E6EE] bg-[#FAFBFD] p-4 dark:border-[#1E293B] dark:bg-[#111C33]">
+                    <p className="font-mono text-xs text-[#0B162C] dark:text-slate-200">
                       ssh -i ~/.ssh/deploy_key ubuntu@192.168.1.42
                     </p>
-                    <div className="mt-2 h-2 w-3/5 rounded bg-[#E7EBF2]" />
+                    <div className="mt-2 h-2 w-3/5 rounded bg-[#E7EBF2] dark:bg-[#1E293B]" />
                   </div>
                   <div className="flex items-center justify-between pt-1">
-                    <div className="h-2 w-28 rounded bg-[#EEF1F6]" />
-                    <span className="rounded-lg bg-[#0B162C] px-3 py-1.5 text-xs font-medium text-white">
+                    <div className="h-2 w-28 rounded bg-[#EEF1F6] dark:bg-[#1E293B]" />
+                    <span className="rounded-lg bg-[#0B162C] px-3 py-1.5 text-xs font-medium text-white dark:bg-slate-100 dark:text-[#0B162C]">
                       Send
                     </span>
                   </div>
@@ -141,15 +143,15 @@ export function HowItWorks() {
 
               {activeStep === 1 ? (
                 <div className="animate-panel-enter space-y-4 py-3 text-center">
-                  <p className="text-xs font-medium text-[#5B6475]">
+                  <p className="text-xs font-medium text-[#5B6475] dark:text-slate-400">
                     Retrieval code ready
                   </p>
-                  <p className="font-mono text-3xl font-semibold tracking-[0.22em] text-[#0B162C]">
+                  <p className="font-mono text-3xl font-semibold tracking-[0.22em] text-[#0B162C] dark:text-slate-100">
                     482915
                   </p>
-                  <div className="mx-auto flex max-w-xs items-center justify-between border-t border-[#E2E6EE] pt-3 text-[11px] text-[#5B6475]">
+                  <div className="mx-auto flex max-w-xs items-center justify-between border-t border-[#E2E6EE] pt-3 text-[11px] text-[#5B6475] dark:border-[#1E293B] dark:text-slate-400">
                     <span className="font-mono">998s remaining</span>
-                    <span className="font-medium text-[#0B162C]">Copy code</span>
+                    <span className="font-medium text-[#0B162C] dark:text-slate-200">Copy code</span>
                   </div>
                 </div>
               ) : null}
@@ -157,20 +159,20 @@ export function HowItWorks() {
               {activeStep === 2 ? (
                 <div className="animate-panel-enter space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="rounded-md bg-[#0B162C] px-2.5 py-1 text-xs font-medium text-white">
+                    <span className="rounded-md bg-[#0B162C] px-2.5 py-1 text-xs font-medium text-white dark:bg-slate-100 dark:text-[#0B162C]">
                       Retrieve
                     </span>
-                    <span className="font-mono text-xs text-[#5B6475]">
+                    <span className="font-mono text-xs text-[#5B6475] dark:text-slate-400">
                       482915
                     </span>
                   </div>
-                  <div className="rounded-xl border border-[#E2E6EE] bg-[#FAFBFD] p-4">
-                    <p className="font-mono text-xs text-[#0B162C]">
+                  <div className="rounded-xl border border-[#E2E6EE] bg-[#FAFBFD] p-4 dark:border-[#1E293B] dark:bg-[#111C33]">
+                    <p className="font-mono text-xs text-[#0B162C] dark:text-slate-200">
                       ssh -i ~/.ssh/deploy_key ubuntu@192.168.1.42
                     </p>
                   </div>
                   <div className="flex justify-end">
-                    <span className="rounded-lg bg-[#0B162C] px-3 py-1.5 text-xs font-medium text-white">
+                    <span className="rounded-lg bg-[#0B162C] px-3 py-1.5 text-xs font-medium text-white dark:bg-slate-100 dark:text-[#0B162C]">
                       Copied to device
                     </span>
                   </div>

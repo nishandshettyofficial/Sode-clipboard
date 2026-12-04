@@ -22,9 +22,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased scroll-smooth`}
     >
-      <body className="min-h-full flex flex-col bg-[#F7F8FA] text-[#0B162C] font-sans selection:bg-[#0B162C] selection:text-white">
+      <body className="min-h-full flex flex-col bg-[#F7F8FA] text-[#0B162C] dark:bg-[#070D1A] dark:text-slate-100 font-sans selection:bg-[#0B162C] selection:text-white dark:selection:bg-slate-200 dark:selection:text-[#0B162C]">
         {children}
       </body>
     </html>
