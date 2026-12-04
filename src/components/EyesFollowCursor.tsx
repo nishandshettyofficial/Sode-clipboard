@@ -50,18 +50,18 @@ export function EyesFollowCursor() {
     <div
       ref={containerRef}
       aria-hidden="true"
-      className="pointer-events-none inline-flex items-center gap-1 select-none"
+      className="pointer-events-none inline-flex items-center gap-1.5 select-none"
     >
       {[0, 1].map((eye) => (
         <span
           key={eye}
-          className="flex h-6 w-5 items-center justify-center rounded-full border border-[#CBD3E1] bg-white shadow-xs dark:border-[#293854] dark:bg-[#0F172A]"
+          className="flex h-6 w-5 items-center justify-center rounded-[5px] border-2 border-[#0B162C] bg-white shadow-[2px_2px_0_#0B162C] dark:border-slate-200 dark:bg-[#0F172A] dark:shadow-[2px_2px_0_#CBD5E1]"
         >
           <span
             style={pupilStyle}
-            className="relative flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#0B162C] transition-transform duration-75 ease-out dark:bg-slate-100"
+            className="relative flex h-2.5 w-2.5 items-center justify-center rounded-[2px] bg-[#0B162C] transition-transform duration-75 ease-out dark:bg-slate-100"
           >
-            <span className="absolute top-0.5 right-0.5 h-0.5 w-0.5 rounded-full bg-white dark:bg-[#0B162C]" />
+            <span className="absolute top-0.5 right-0.5 h-1 w-1 bg-white dark:bg-[#0B162C]" />
           </span>
         </span>
       ))}
