@@ -163,21 +163,21 @@ body {
   animation: panel-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* ReactBits-style 3-layer StickerPeel with glossy vinyl peel shine */
+/* ReactBits-style 360-degree StickerPeel physics with glossy reflection */
 .sticker-peel-container {
   --peelback: 0%;
-  --peel-angle: -30deg;
+  --peel-angle: 0deg;
   position: relative;
   user-select: none;
   touch-action: none;
 }
 
 .sticker-peel-container:hover {
-  --peelback: 26%;
+  --peelback: 28%;
 }
 
 .sticker-peel-container[data-peeling="true"] {
-  --peelback: 38%;
+  --peelback: 42%;
 }
 
 .sticker-peel-rotator {
@@ -193,35 +193,14 @@ body {
   transform-origin: center center;
 }
 
-.sticker-peel-shadow {
-  position: absolute;
-  inset: 6px;
-  border-radius: 0.75rem;
-  background: rgba(11, 22, 44, 0.16);
-  filter: blur(8px);
-  transform: translate(0, 5px);
-  clip-path: polygon(
-    0 var(--peelback),
-    100% var(--peelback),
-    100% 100%,
-    0 100%
-  );
-  transition: clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out;
-  pointer-events: none;
-}
-
-.dark .sticker-peel-shadow {
-  background: rgba(0, 0, 0, 0.65);
-}
-
 .sticker-peel-main {
   position: relative;
   z-index: 1;
   clip-path: polygon(
-    0 var(--peelback),
-    100% var(--peelback),
-    100% 100%,
-    0 100%
+    -20% var(--peelback),
+    120% var(--peelback),
+    120% 120%,
+    -20% 120%
   );
   transition: clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -235,12 +214,12 @@ body {
   z-index: 2;
   transform: scaleY(-1);
   clip-path: polygon(
-    0 0,
-    100% 0,
-    100% var(--peelback),
-    0 var(--peelback)
+    -20% -20%,
+    120% -20%,
+    120% var(--peelback),
+    -20% var(--peelback)
   );
-  filter: drop-shadow(0 -3px 5px rgba(11, 22, 44, 0.2));
+  filter: brightness(0.96);
   transition:
     top 260ms cubic-bezier(0.22, 1, 0.36, 1),
     clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -253,10 +232,10 @@ body {
   border-radius: 0.75rem;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.85) 0%,
-    rgba(226, 232, 240, 0.45) 35%,
-    rgba(255, 255, 255, 0.92) 68%,
-    rgba(203, 213, 225, 0.55) 100%
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(226, 232, 240, 0.25) 40%,
+    rgba(255, 255, 255, 0.85) 72%,
+    rgba(203, 213, 225, 0.35) 100%
   );
   mix-blend-mode: screen;
   pointer-events: none;
@@ -268,7 +247,6 @@ body {
     --peelback: 0%;
   }
 
-  .sticker-peel-shadow,
   .sticker-peel-main,
   .sticker-peel-flap {
     transition: none;
