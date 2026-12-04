@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ClipBridge — Your clipboard, across devices",
+  title: "Sode-clipboard — Your clipboard, across devices",
   description:
     "Transfer text, images, and files between devices in seconds using a six-digit retrieval code. No sign-up required.",
 };

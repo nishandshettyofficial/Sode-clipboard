@@ -24,7 +24,7 @@ export function Header() {
             <ClipBridgeMark className="h-4.5 w-4.5" />
           </span>
           <span className="text-[15px] font-semibold tracking-tight">
-            ClipBridge
+            Sode-clipboard
           </span>
         </a>
 

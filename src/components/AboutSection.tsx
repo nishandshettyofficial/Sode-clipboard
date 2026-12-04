@@ -33,7 +33,7 @@ export function AboutSection() {
         <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#5B6475] dark:text-slate-400 sm:flex-row sm:items-center sm:px-6">
           <div className="inline-flex items-center gap-2 text-[#0B162C] dark:text-slate-100">
             <ClipBridgeMark className="h-4 w-4" />
-            <span className="font-semibold">ClipBridge</span>
+            <span className="font-semibold">Sode-clipboard</span>
           </div>
           <p>Temporary cross-device clipboard.</p>
         </div>
