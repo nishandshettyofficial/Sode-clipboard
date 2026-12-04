@@ -20,7 +20,7 @@ export default function Home() {
       sparkRadius={16}
       sparkCount={8}
       duration={320}
-      className="flex min-h-full flex-col bg-[#F7F8FA]"
+      className="bg-dot-grid flex min-h-full flex-col"
     >
       <EncryptedBgHover />
       <div id="home" className="relative z-10 flex min-h-full flex-col">

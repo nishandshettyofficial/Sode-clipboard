@@ -39,6 +39,12 @@ body {
   text-align: center;
 }
 
+.bg-dot-grid {
+  background-color: var(--background);
+  background-image: radial-gradient(#c6cdd8 1.25px, transparent 1.25px);
+  background-size: 28px 28px;
+}
+
 .animate-panel-enter {
   animation: panel-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -46,6 +52,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .otp-digit-input {
   text-align: center;
+}
+
+.bg-dot-grid {
+  background-color: var(--background);
+  background-image: radial-gradient(#c6cdd8 1.25px, transparent 1.25px);
+  background-size: 28px 28px;
 }
 
 .animate-panel-enter {
