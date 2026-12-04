@@ -230,7 +230,11 @@ export function SendPanel({
 
   if (sentEntry) {
     return (
-      <div role="tabpanel" className="animate-panel-enter space-y-6 p-5 sm:p-7">
+      <div
+        role="tabpanel"
+        data-cursor-clear="true"
+        className="animate-panel-enter relative z-20 space-y-6 bg-white p-5 dark:bg-neutral-950 sm:p-7"
+      >
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-5">
             <div className="inline-flex items-center gap-2 rounded-full bg-[#F4F7FB] px-3.5 py-1 text-xs font-medium text-[#0B162C] dark:bg-neutral-900 dark:text-neutral-100">
