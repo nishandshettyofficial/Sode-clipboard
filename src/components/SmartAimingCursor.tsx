@@ -118,11 +118,7 @@ export function SmartAimingCursor() {
       if (targetEl?.closest("[data-cursor-clear='true']")) {
         lockedElRef.current = null;
         targetRef.current.opacity = 0;
-        currentRef.current.opacity = 0;
-        if (boxRef.current) boxRef.current.style.opacity = "0";
-        if (dotRef.current) dotRef.current.style.opacity = "0";
-        if (hLineRef.current) hLineRef.current.style.opacity = "0";
-        if (vLineRef.current) vLineRef.current.style.opacity = "0";
+        ensureLoop();
         return;
       }
 
