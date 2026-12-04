@@ -148,7 +148,7 @@ function StickerFace({
         )}
       </div>
       <span className="font-mono text-[10px] tracking-wide text-[#5B6475] dark:text-neutral-400">
-        {code} · Drag sticker
+        {code} · Peel &amp; drag
       </span>
       {isBackFlap ? <span className="sticker-peel-shine" aria-hidden="true" /> : null}
     </div>
@@ -371,7 +371,12 @@ export function ShareQrCard({ code }: ShareQrCardProps) {
   );
 
   return (
-    <div className="flex flex-col items-center gap-2.5">
+    <div className="flex flex-col items-center gap-2">
+      {!detachedPos ? (
+        <p className="font-mono text-[11px] tracking-tight text-[#5B6475] dark:text-neutral-400">
+          Peel &amp; stick anywhere ↘
+        </p>
+      ) : null}
       {detachedPos ? (
         <div className="flex h-48 w-44 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#CBD3E1] bg-[#FAFBFD] p-4 text-center dark:border-neutral-800 dark:bg-black">
           <p className="text-xs text-[#5B6475] dark:text-neutral-400">
