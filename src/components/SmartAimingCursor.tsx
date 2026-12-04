@@ -114,6 +114,14 @@ export function SmartAimingCursor() {
     };
 
     const onMouseMove = (event: MouseEvent) => {
+      const targetEl = event.target instanceof Element ? event.target : null;
+      if (targetEl?.closest("[data-cursor-clear='true']")) {
+        lockedElRef.current = null;
+        targetRef.current.opacity = 0;
+        ensureLoop();
+        return;
+      }
+
       if (targetRef.current.opacity === 0) {
         currentRef.current.x = event.clientX - DEFAULT_SIZE / 2;
         currentRef.current.y = event.clientY - DEFAULT_SIZE / 2;
@@ -121,8 +129,8 @@ export function SmartAimingCursor() {
       mouseRef.current = { x: event.clientX, y: event.clientY };
       targetRef.current.opacity = 1;
 
-      const el = event.target instanceof Element
-        ? event.target.closest("button, a, [role='tab'], [role='switch']")
+      const el = targetEl
+        ? targetEl.closest("button, a, [role='tab'], [role='switch']")
         : null;
       lockedElRef.current = el instanceof HTMLElement ? el : null;
       ensureLoop();

@@ -34,7 +34,10 @@ export function ClipboardWorkspace() {
         <div className="pointer-events-none absolute -top-3.5 right-5 z-20 sm:right-6">
           <EyesFollowCursor />
         </div>
-        <div className="overflow-hidden rounded-2xl border border-[#E2E6EE] bg-white shadow-[0_14px_40px_-20px_rgba(11,22,44,0.16)] dark:border-neutral-800 dark:bg-neutral-950 dark:shadow-[0_14px_40px_-20px_rgba(0,0,0,0.85)]">
+        <div
+          data-cursor-clear="true"
+          className="overflow-hidden rounded-2xl border border-[#E2E6EE] bg-white shadow-[0_14px_40px_-20px_rgba(11,22,44,0.16)] dark:border-neutral-800 dark:bg-neutral-950 dark:shadow-[0_14px_40px_-20px_rgba(0,0,0,0.85)]"
+        >
         <div className="flex items-center justify-between border-b border-[#E2E6EE] bg-[#FAFBFD] px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900/70 sm:px-6">
           <div
             role="tablist"
