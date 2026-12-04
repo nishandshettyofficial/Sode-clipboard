@@ -16,6 +16,8 @@ const PADDING = 4;
 export function SmartAimingCursor() {
   const boxRef = useRef<HTMLDivElement>(null);
   const dotRef = useRef<HTMLSpanElement>(null);
+  const hLineRef = useRef<HTMLSpanElement>(null);
+  const vLineRef = useRef<HTMLSpanElement>(null);
   const targetRef = useRef<RectState>({
     x: 0,
     y: 0,
@@ -79,6 +81,17 @@ export function SmartAimingCursor() {
         dot.style.opacity = lockedElRef.current ? "0" : curr.opacity.toFixed(2);
       }
 
+      const centerX = curr.x + curr.w / 2;
+      const centerY = curr.y + curr.h / 2;
+      if (hLineRef.current) {
+        hLineRef.current.style.transform = `translate3d(0, ${centerY.toFixed(1)}px, 0)`;
+        hLineRef.current.style.opacity = curr.opacity.toFixed(2);
+      }
+      if (vLineRef.current) {
+        vLineRef.current.style.transform = `translate3d(${centerX.toFixed(1)}px, 0, 0)`;
+        vLineRef.current.style.opacity = curr.opacity.toFixed(2);
+      }
+
       const settled =
         Math.abs(tgt.x - curr.x) < 0.3 &&
         Math.abs(tgt.y - curr.y) < 0.3 &&
@@ -136,6 +149,14 @@ export function SmartAimingCursor() {
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-40">
+      <span
+        ref={hLineRef}
+        className="absolute top-0 left-0 h-px w-full bg-[#0B162C]/15 opacity-0 dark:bg-slate-200/15"
+      />
+      <span
+        ref={vLineRef}
+        className="absolute top-0 left-0 h-full w-px bg-[#0B162C]/15 opacity-0 dark:bg-slate-200/15"
+      />
       <div
         ref={boxRef}
         className="absolute top-0 left-0 opacity-0"
