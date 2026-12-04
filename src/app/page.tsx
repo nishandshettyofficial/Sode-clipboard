@@ -1,9 +1,9 @@
 import { AboutSection } from "@/components/AboutSection";
 import { ClickSpark } from "@/components/ClickSpark";
 import { ClipboardWorkspace } from "@/components/ClipboardWorkspace";
-import { EncryptedBgHover } from "@/components/EncryptedBgHover";
 import { Header } from "@/components/Header";
 import { HowItWorks } from "@/components/HowItWorks";
+import { SmartAimingCursor } from "@/components/SmartAimingCursor";
 
 const TRUST_INDICATORS = [
   "No sign-up required",
@@ -22,7 +22,7 @@ export default function Home() {
       duration={320}
       className="bg-dot-grid flex min-h-full flex-col"
     >
-      <EncryptedBgHover />
+      <SmartAimingCursor />
       <div id="home" className="relative z-10 flex min-h-full flex-col">
         <Header />
 
