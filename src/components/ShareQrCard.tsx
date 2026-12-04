@@ -4,7 +4,6 @@ import Image from "next/image";
 import QRCode from "qrcode";
 import {
   useEffect,
-  useId,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -112,23 +111,16 @@ function StickerFace({
   code,
   qrDataUrl,
   isBackFlap = false,
-  lightFilterId,
 }: {
   code: string;
   qrDataUrl: string | null;
   isBackFlap?: boolean;
-  lightFilterId?: string;
 }) {
   return (
     <div
-      style={
-        !isBackFlap && lightFilterId
-          ? { filter: `url(#${lightFilterId})` }
-          : undefined
-      }
-      className={`sticker-peel-content-unrotate flex w-44 flex-col items-center gap-2 rounded-xl border border-[#E2E6EE] p-3.5 dark:border-neutral-800 ${
+      className={`sticker-peel-content-unrotate relative flex w-44 flex-col items-center gap-2 overflow-hidden rounded-xl border border-[#E2E6EE] p-3.5 dark:border-neutral-800 ${
         isBackFlap
-          ? "bg-gradient-to-b from-[#E7ECF4] via-[#F7F9FC] to-white dark:from-neutral-800 dark:via-neutral-900 dark:to-neutral-950"
+          ? "bg-gradient-to-b from-[#DDE4F0] via-[#F5F7FB] to-white dark:from-neutral-700 dark:via-neutral-800 dark:to-neutral-900"
           : "bg-white dark:bg-neutral-950"
       }`}
     >
@@ -150,14 +142,12 @@ function StickerFace({
       <span className="font-mono text-[10px] tracking-wide text-[#5B6475] dark:text-neutral-400">
         {code} · Drag sticker
       </span>
+      {isBackFlap ? <span className="sticker-peel-shine" aria-hidden="true" /> : null}
     </div>
   );
 }
 
 export function ShareQrCard({ code }: ShareQrCardProps) {
-  const rawId = useId().replace(/:/g, "");
-  const lightFilterId = `sticker-light-${rawId}`;
-
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [detachedPos, setDetachedPos] = useState<{ x: number; y: number } | null>(
     null
@@ -165,11 +155,7 @@ export function ShareQrCard({ code }: ShareQrCardProps) {
   const [isDragging, setIsDragging] = useState(false);
 
   const stickerRef = useRef<HTMLDivElement>(null);
-  const pointLightRef = useRef<SVGFEPointLightElement>(null);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
-  const targetAngleRef = useRef(0);
-  const currentAngleRef = useRef(0);
-  const angleRafRef = useRef<number | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -184,71 +170,6 @@ export function ShareQrCard({ code }: ShareQrCardProps) {
 
     return () => window.clearTimeout(timer);
   }, [code]);
-
-  // Smooth 360-degree peel-angle interpolation & specular point light tracking
-  useEffect(() => {
-    const animateAngle = () => {
-      const el = stickerRef.current;
-      if (!el) {
-        angleRafRef.current = null;
-        return;
-      }
-
-      // Shortest angular distance across -180..180 wrap
-      let delta = targetAngleRef.current - currentAngleRef.current;
-      while (delta > 180) delta -= 360;
-      while (delta < -180) delta += 360;
-
-      currentAngleRef.current += delta * 0.22;
-      el.style.setProperty("--peel-angle", `${currentAngleRef.current.toFixed(1)}deg`);
-
-      if (Math.abs(delta) < 0.2) {
-        currentAngleRef.current = targetAngleRef.current;
-        el.style.setProperty("--peel-angle", `${currentAngleRef.current.toFixed(1)}deg`);
-        angleRafRef.current = null;
-        return;
-      }
-
-      angleRafRef.current = requestAnimationFrame(animateAngle);
-    };
-
-    const onMouseMove = (event: MouseEvent) => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        return;
-      }
-      const el = stickerRef.current;
-      if (!el) return;
-
-      const rect = el.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = event.clientX - cx;
-      const dy = event.clientY - cy;
-
-      if (Math.hypot(dx, dy) < 220) {
-        // Angle in degrees where 0deg peels from the top edge toward the cursor
-        const deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-        targetAngleRef.current = deg;
-        if (angleRafRef.current === null) {
-          angleRafRef.current = requestAnimationFrame(animateAngle);
-        }
-      }
-
-      if (pointLightRef.current) {
-        pointLightRef.current.setAttribute("x", String(Math.round(event.clientX - rect.left)));
-        pointLightRef.current.setAttribute("y", String(Math.round(event.clientY - rect.top)));
-      }
-    };
-
-    window.addEventListener("mousemove", onMouseMove, { passive: true });
-    return () => {
-      window.removeEventListener("mousemove", onMouseMove);
-      if (angleRafRef.current !== null) {
-        cancelAnimationFrame(angleRafRef.current);
-        angleRafRef.current = null;
-      }
-    };
-  }, []);
 
   useEffect(() => {
     if (!isDragging) return;
@@ -327,41 +248,10 @@ export function ShareQrCard({ code }: ShareQrCardProps) {
         isDragging ? "cursor-grabbing" : "cursor-grab"
       }`}
     >
-      <svg width="0" height="0" aria-hidden="true" className="absolute">
-        <defs>
-          <filter id={lightFilterId}>
-            <feGaussianBlur stdDeviation="2" result="blur" />
-            <feSpecularLighting
-              result="spec"
-              in="blur"
-              specularExponent="85"
-              specularConstant="0.45"
-              lightingColor="#ffffff"
-            >
-              <fePointLight ref={pointLightRef} x="88" y="88" z="140" />
-            </feSpecularLighting>
-            <feComposite in="spec" in2="SourceAlpha" operator="in" result="specMask" />
-            <feComposite
-              in="SourceGraphic"
-              in2="specMask"
-              operator="arithmetic"
-              k1="0"
-              k2="1"
-              k3="0.4"
-              k4="0"
-            />
-          </filter>
-        </defs>
-      </svg>
-
       <div className="sticker-peel-rotator">
         <div className="sticker-peel-shadow" aria-hidden="true" />
         <div className="sticker-peel-main">
-          <StickerFace
-            code={code}
-            qrDataUrl={qrDataUrl}
-            lightFilterId={lightFilterId}
-          />
+          <StickerFace code={code} qrDataUrl={qrDataUrl} />
         </div>
         <div className="sticker-peel-flap" aria-hidden="true">
           <StickerFace code={code} qrDataUrl={qrDataUrl} isBackFlap />
