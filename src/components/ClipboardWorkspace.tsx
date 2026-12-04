@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { EyesFollowCursor } from "@/components/EyesFollowCursor";
 import { ClockIcon } from "@/components/Icons";
 import { RetrievePanel, type RetrieveStatus } from "@/components/RetrievePanel";
 import { SendPanel } from "@/components/SendPanel";
@@ -29,7 +30,11 @@ export function ClipboardWorkspace() {
 
   return (
     <section aria-label="Clipboard workspace" className="mx-auto w-full max-w-3xl">
-      <div className="overflow-hidden rounded-2xl border border-[#E2E6EE] bg-white shadow-[0_14px_40px_-20px_rgba(11,22,44,0.16)] dark:border-[#1E293B] dark:bg-[#0F172A] dark:shadow-[0_14px_40px_-20px_rgba(0,0,0,0.65)]">
+      <div className="relative">
+        <div className="pointer-events-none absolute -top-3.5 right-5 z-20 sm:right-6">
+          <EyesFollowCursor />
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-[#E2E6EE] bg-white shadow-[0_14px_40px_-20px_rgba(11,22,44,0.16)] dark:border-[#1E293B] dark:bg-[#0F172A] dark:shadow-[0_14px_40px_-20px_rgba(0,0,0,0.65)]">
         <div className="flex items-center justify-between border-b border-[#E2E6EE] bg-[#FAFBFD] px-4 py-3 dark:border-[#1E293B] dark:bg-[#111C33] sm:px-6">
           <div
             role="tablist"
@@ -90,6 +95,7 @@ export function ClipboardWorkspace() {
             onRetrieveStatusChange={setRetrieveStatus}
           />
         )}
+        </div>
       </div>
     </section>
   );
