@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-[#F7F8FA] text-[#0B162C] dark:bg-black dark:text-neutral-100 font-sans selection:bg-[#0B162C] selection:text-white dark:selection:bg-neutral-200 dark:selection:text-black">
         {children}
+        <Analytics />
       </body>
     </html>
   );
