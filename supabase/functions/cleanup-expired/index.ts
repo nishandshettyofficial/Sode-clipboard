@@ -6,10 +6,14 @@ interface ExpiredRow {
   id: string;
   content_type: "text" | "image" | "file";
   storage_path: string | null;
+  original_filename: string | null;
+  mime_type: string | null;
   expires_at: string;
 }
 
 const BUCKET_NAME = "clipboard-files";
+const BUNDLE_MANIFEST_FILENAME = "__sode_bundle__.json";
+const BUNDLE_MANIFEST_MIME = "application/vnd.sode-bundle+json";
 
 Deno.serve(async () => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -31,7 +35,7 @@ Deno.serve(async () => {
 
   const queryUrl = new URL(`${supabaseUrl}/rest/v1/clipboard_items`);
   queryUrl.searchParams.set("expires_at", `lte.${nowIso}`);
-  queryUrl.searchParams.set("select", "id,content_type,storage_path,expires_at");
+  queryUrl.searchParams.set("select", "id,content_type,storage_path,original_filename,mime_type,expires_at");
   queryUrl.searchParams.set("order", "expires_at.asc");
   queryUrl.searchParams.set("limit", "100");
 
@@ -53,6 +57,49 @@ Deno.serve(async () => {
     }
 
     if (row.content_type !== "text" && row.storage_path) {
+      if (
+        row.original_filename === BUNDLE_MANIFEST_FILENAME &&
+        row.mime_type === BUNDLE_MANIFEST_MIME
+      ) {
+        const manifestRes = await fetch(
+          `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${row.storage_path}`,
+          {
+            method: "GET",
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+          }
+        );
+        if (manifestRes.ok) {
+          const manifest = (await manifestRes.json()) as {
+            items?: Array<{ storagePath?: string }>;
+          };
+          let childFailed = false;
+          for (const item of manifest.items ?? []) {
+            if (!item.storagePath) continue;
+            const childDel = await fetch(
+              `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${item.storagePath}`,
+              {
+                method: "DELETE",
+                headers: {
+                  apikey: serviceRoleKey,
+                  Authorization: `Bearer ${serviceRoleKey}`,
+                },
+              }
+            );
+            if (!childDel.ok && childDel.status !== 404) {
+              childFailed = true;
+              break;
+            }
+          }
+          if (childFailed) {
+            failed += 1;
+            continue;
+          }
+        }
+      }
+
       const storageRes = await fetch(
         `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${row.storage_path}`,
         {

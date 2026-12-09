@@ -2,6 +2,10 @@ import { createHmac, randomInt, randomUUID } from "node:crypto";
 
 export const MAX_CLIPBOARD_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_CLIPBOARD_TEXT_CHARS = 50_000;
+export const MAX_BUNDLE_FILES = 100;
+export const MAX_BUNDLE_TOTAL_BYTES = 250 * 1024 * 1024; // 250 MB
+export const BUNDLE_MANIFEST_FILENAME = "__sode_bundle__.json";
+export const BUNDLE_MANIFEST_MIME = "application/vnd.sode-bundle+json";
 export const CLIPBOARD_TTL_SECONDS = 1000;
 export const CLIPBOARD_BUCKET_NAME = "clipboard-files";
 
@@ -181,4 +185,63 @@ export function generateUnpredictableStoragePath(
       ? `.${extension.toLowerCase()}`
       : "";
   return `${contentType}/${datePrefix}/${randomUUID()}${safeExt}`;
+}
+
+export interface BundleManifestItem {
+  id: string;
+  relativePath: string;
+  fileName: string;
+  storagePath: string;
+  fileSize: number;
+  mimeType: string;
+}
+
+export interface BundleManifest {
+  version: 1;
+  totalFiles: number;
+  totalSize: number;
+  items: BundleManifestItem[];
+}
+
+export function isBundleManifestRow(row: {
+  original_filename?: string | null;
+  mime_type?: string | null;
+}): boolean {
+  return (
+    row.original_filename === BUNDLE_MANIFEST_FILENAME &&
+    row.mime_type === BUNDLE_MANIFEST_MIME
+  );
+}
+
+/**
+ * Sanitizes a user-supplied relative file path (e.g. "folder/sub/file.txt")
+ * to preserve folder hierarchy while eliminating traversal, null bytes, and control chars.
+ */
+export function sanitizeRelativePath(rawPath: string): string {
+  const cleaned = rawPath
+    .replace(/\0/g, "")
+    .replace(/[\x00-\x1f\x7f]/g, "")
+    .replace(/\\/g, "/");
+
+  const rawSegments = cleaned.split("/");
+  const safeSegments: string[] = [];
+
+  for (const segment of rawSegments) {
+    const trimmed = segment.trim();
+    if (!trimmed || trimmed === "." || trimmed === "..") {
+      continue;
+    }
+    const noDots = trimmed.replace(/\.\.+/g, ".").replace(/^\.+/, "");
+    const safeSeg = noDots.replace(/[^\w.\-() ]+/g, "_").trim();
+    if (safeSeg && safeSeg !== "." && safeSeg !== "..") {
+      safeSegments.push(safeSeg.slice(0, 100));
+    }
+  }
+
+  if (safeSegments.length === 0) {
+    return "file";
+  }
+
+  const joined = safeSegments.join("/");
+  return joined.slice(0, 260) || "file";
 }

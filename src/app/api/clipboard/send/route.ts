@@ -1,20 +1,30 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
+  BUNDLE_MANIFEST_FILENAME,
+  BUNDLE_MANIFEST_MIME,
   CLIPBOARD_TTL_SECONDS,
+  MAX_BUNDLE_FILES,
+  MAX_BUNDLE_TOTAL_BYTES,
   MAX_CLIPBOARD_FILE_BYTES,
   MAX_CLIPBOARD_TEXT_CHARS,
   NO_STORE_SECURITY_HEADERS,
   computeCodeDigest,
   generateSecureSixDigitCode,
+  generateUnpredictableStoragePath,
   getServerClipboardEnv,
   isValidStoragePath,
   normalizeMimeType,
   sanitizeOriginalFilename,
+  sanitizeRelativePath,
+  type BundleManifest,
+  type BundleManifestItem,
 } from "@/lib/server/clipboard-security";
 import { enforceSendRateLimit, getClientIp } from "@/lib/server/rate-limit";
 import {
   insertFileClipboardItem,
   insertTextClipboardItem,
+  uploadJsonToStorage,
   verifyStoredObjectSize,
 } from "@/lib/server/supabase-rest";
 
@@ -190,6 +200,168 @@ export async function POST(request: Request) {
       if (!inserted.conflict) {
         return jsonNoStore(
           { error: "Could not save file metadata. Please try again." },
+          500
+        );
+      }
+    }
+
+    return jsonNoStore(
+      { error: "Unable to allocate a unique retrieval code. Please retry." },
+      503
+    );
+  }
+
+  if (candidateType === "bundle") {
+    const rawFiles = "files" in body && Array.isArray(body.files) ? body.files : null;
+    if (!rawFiles || rawFiles.length === 0) {
+      return jsonNoStore({ error: "Select at least one file to share." }, 400);
+    }
+    if (rawFiles.length > MAX_BUNDLE_FILES) {
+      return jsonNoStore(
+        { error: `Maximum ${MAX_BUNDLE_FILES} files allowed per sharing session.` },
+        413
+      );
+    }
+
+    const parsedInputs: Array<{
+      relativePath: string;
+      fileName: string;
+      storagePath: string;
+      mimeType: string;
+    }> = [];
+    const seenPaths = new Set<string>();
+
+    for (const rawItem of rawFiles) {
+      if (!rawItem || typeof rawItem !== "object") {
+        return jsonNoStore({ error: "Invalid file item in bundle." }, 400);
+      }
+      const item = rawItem as {
+        storagePath?: unknown;
+        relativePath?: unknown;
+        mimeType?: unknown;
+      };
+      const storagePath =
+        typeof item.storagePath === "string" ? item.storagePath.trim() : "";
+      const rawRelative =
+        typeof item.relativePath === "string" ? item.relativePath : "file";
+      const rawMime = typeof item.mimeType === "string" ? item.mimeType : "";
+
+      if (!isValidStoragePath(storagePath)) {
+        return jsonNoStore({ error: "Invalid storage path in bundle." }, 400);
+      }
+
+      let safePath = sanitizeRelativePath(rawRelative);
+      if (seenPaths.has(safePath)) {
+        const dotIdx = safePath.lastIndexOf(".");
+        const suffix = `-${seenPaths.size + 1}`;
+        safePath =
+          dotIdx > safePath.lastIndexOf("/")
+            ? `${safePath.slice(0, dotIdx)}${suffix}${safePath.slice(dotIdx)}`
+            : `${safePath}${suffix}`;
+      }
+      seenPaths.add(safePath);
+
+      const fileName = safePath.split("/").pop() || "file";
+      parsedInputs.push({
+        relativePath: safePath,
+        fileName,
+        storagePath,
+        mimeType: normalizeMimeType(rawMime),
+      });
+    }
+
+    const verifiedItems: BundleManifestItem[] = [];
+    let totalSize = 0;
+    const batchSize = 8;
+
+    for (let i = 0; i < parsedInputs.length; i += batchSize) {
+      const slice = parsedInputs.slice(i, i + batchSize);
+      const checks = await Promise.all(
+        slice.map(async (entry) => ({
+          entry,
+          verified: await verifyStoredObjectSize(entry.storagePath),
+        }))
+      );
+
+      for (const { entry, verified } of checks) {
+        if (!verified.ok) {
+          return jsonNoStore(
+            { error: `Uploaded file "${entry.fileName}" was not found in private storage.` },
+            400
+          );
+        }
+        totalSize += verified.sizeBytes;
+        if (totalSize > MAX_BUNDLE_TOTAL_BYTES) {
+          return jsonNoStore(
+            { error: "Total bundle size exceeds the 250 MB maximum limit." },
+            413
+          );
+        }
+        verifiedItems.push({
+          id: randomUUID(),
+          relativePath: entry.relativePath,
+          fileName: entry.fileName,
+          storagePath: entry.storagePath,
+          fileSize: verified.sizeBytes,
+          mimeType: entry.mimeType,
+        });
+      }
+    }
+
+    const manifest: BundleManifest = {
+      version: 1,
+      totalFiles: verifiedItems.length,
+      totalSize,
+      items: verifiedItems,
+    };
+
+    const manifestPath = generateUnpredictableStoragePath("file", "json");
+    const manifestUpload = await uploadJsonToStorage(manifestPath, manifest);
+    if (!manifestUpload.ok) {
+      return jsonNoStore(
+        { error: "Could not save bundle manifest. Please try again." },
+        500
+      );
+    }
+
+    for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
+      const code = generateSecureSixDigitCode();
+      const codeDigest = computeCodeDigest(code, clipboardCodeSecret);
+
+      const inserted = await insertFileClipboardItem({
+        codeDigest,
+        contentType: "file",
+        storagePath: manifestPath,
+        originalFilename: BUNDLE_MANIFEST_FILENAME,
+        mimeType: BUNDLE_MANIFEST_MIME,
+        fileSizeBytes: manifestUpload.sizeBytes,
+        expiresAtIso,
+      });
+
+      if (inserted.ok) {
+        return jsonNoStore(
+          {
+            code,
+            type: "bundle",
+            totalFiles: manifest.totalFiles,
+            totalSize: manifest.totalSize,
+            items: manifest.items.map((item) => ({
+              id: item.id,
+              relativePath: item.relativePath,
+              fileName: item.fileName,
+              fileSize: item.fileSize,
+              mimeType: item.mimeType,
+            })),
+            createdAt: new Date(inserted.row.created_at).getTime(),
+            expiresAt: new Date(inserted.row.expires_at).getTime(),
+          },
+          201
+        );
+      }
+
+      if (!inserted.conflict) {
+        return jsonNoStore(
+          { error: "Could not save bundle metadata. Please try again." },
           500
         );
       }

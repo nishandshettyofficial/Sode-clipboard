@@ -17,8 +17,9 @@ import {
   QrCodeIcon,
 } from "@/components/Icons";
 import { QrScannerModal } from "@/components/QrScannerModal";
+import { createZipFromBundleItems } from "@/lib/bundle-client";
 import { formatBytes, formatCountdown } from "@/lib/clipboard-store";
-import type { ClipboardEntry } from "@/types/clipboard";
+import type { ClipboardBundleItem, ClipboardEntry } from "@/types/clipboard";
 
 export type RetrieveStatus =
   | { kind: "idle" }
@@ -45,6 +46,11 @@ export function RetrievePanel({
 }: RetrievePanelProps) {
   const [copiedRetrievedText, setCopiedRetrievedText] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
+  const [zipError, setZipError] = useState<string | null>(null);
+  const [previewItem, setPreviewItem] = useState<ClipboardBundleItem | null>(null);
   const digitRefs = useRef<Array<HTMLInputElement | null>>([]);
   const isLoading = retrieveStatus.kind === "loading";
 
@@ -110,19 +116,48 @@ export function RetrievePanel({
     }
   };
 
-  const renderPreview = (entry: ClipboardEntry) => {
+  const handleDownloadZip = async (code: string, items: ClipboardBundleItem[]) => {
+    setZipError(null);
+    setZipProgress({ done: 0, total: items.length });
+    try {
+      const zipBytes = await createZipFromBundleItems(items, (done, total) => {
+        setZipProgress({ done, total });
+      });
+      const blob = new Blob([new Uint8Array(zipBytes)], {
+        type: "application/zip",
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `sode-clipboard-${code}.zip`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setZipError(
+        err instanceof Error
+          ? err.message
+          : "Could not create ZIP archive. Try downloading files individually."
+      );
+    } finally {
+      setZipProgress(null);
+    }
+  };
+
+  const renderPreview = (entry: Pick<ClipboardEntry, "previewUrl" | "mimeType" | "fileName">) => {
     if (!entry.previewUrl || !entry.mimeType) return null;
 
     if (entry.mimeType.startsWith("image/")) {
       return (
-        <div className="flex max-h-72 items-center justify-center rounded-xl bg-[#F7F8FA] p-3 dark:bg-black">
+        <div className="max-h-72 rounded-xl bg-[#F7F8FA] p-3 dark:bg-black">
           <Image
             src={entry.previewUrl}
             alt={entry.fileName ?? "Retrieved image"}
             width={800}
             height={500}
             unoptimized
-            className="max-h-64 w-auto rounded object-contain"
+            className="mx-auto max-h-64 w-auto rounded object-contain"
           />
         </div>
       );
@@ -158,7 +193,7 @@ export function RetrievePanel({
   };
 
   return (
-    <div role="tabpanel" className="animate-panel-enter space-y-6 p-5 sm:p-7">
+    <div role="tabpanel" className="animate-panel-enter space-y-6 p-5 text-left sm:p-7">
       <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -336,6 +371,112 @@ export function RetrievePanel({
                     <span>Download</span>
                   </a>
                 </div>
+              </div>
+            ) : null}
+
+            {retrieveStatus.entry.type === "bundle" &&
+            retrieveStatus.entry.items &&
+            retrieveStatus.entry.items.length > 0 ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F7F8FA] px-4 py-3 dark:bg-black">
+                  <div className="text-xs">
+                    <span className="font-semibold text-[#0B162C] dark:text-neutral-100">
+                      {retrieveStatus.entry.totalFiles ??
+                        retrieveStatus.entry.items.length}{" "}
+                      files
+                    </span>
+                    <span className="mx-1.5 text-[#8A94A6]">·</span>
+                    <span className="font-mono text-[#5B6475] dark:text-neutral-400">
+                      {formatBytes(retrieveStatus.entry.totalSize ?? 0)}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={zipProgress !== null}
+                    onClick={() =>
+                      void handleDownloadZip(
+                        retrieveStatus.entry.code,
+                        retrieveStatus.entry.items ?? []
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B162C] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
+                  >
+                    <DownloadIcon className="h-3.5 w-3.5" />
+                    <span>
+                      {zipProgress
+                        ? `Zipping (${zipProgress.done}/${zipProgress.total})...`
+                        : "Download all as ZIP"}
+                    </span>
+                  </button>
+                </div>
+
+                {zipError ? (
+                  <p role="alert" className="text-xs font-medium text-[#B42318]">
+                    {zipError}
+                  </p>
+                ) : null}
+
+                {previewItem ? (
+                  <div className="space-y-2 rounded-xl border border-[#E2E6EE] p-3 dark:border-neutral-800">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-mono text-[#0B162C] dark:text-neutral-100">
+                        {previewItem.relativePath}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewItem(null)}
+                        className="rounded px-2 py-0.5 text-xs text-[#5B6475] hover:bg-[#F1F3F7] dark:text-neutral-400 dark:hover:bg-neutral-900"
+                      >
+                        Close preview
+                      </button>
+                    </div>
+                    {renderPreview(previewItem)}
+                  </div>
+                ) : null}
+
+                <ul className="max-h-72 divide-y divide-[#E2E6EE] overflow-y-auto rounded-xl border border-[#E2E6EE] dark:divide-neutral-800 dark:border-neutral-800">
+                  {retrieveStatus.entry.items.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 text-xs dark:bg-neutral-950"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <FileIcon className="h-4 w-4 shrink-0 text-[#5B6475] dark:text-neutral-400" />
+                        <div className="min-w-0">
+                          <p className="truncate font-mono text-[11px] font-medium text-[#0B162C] dark:text-neutral-100">
+                            {item.relativePath}
+                          </p>
+                          <p className="font-mono text-[10px] text-[#5B6475] dark:text-neutral-400">
+                            {formatBytes(item.fileSize)} · {item.mimeType}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        {item.previewUrl ? (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewItem(item)}
+                            className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+                          >
+                            Preview
+                          </button>
+                        ) : null}
+                        {item.downloadUrl ? (
+                          <a
+                            href={item.downloadUrl}
+                            download={item.fileName}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#0B162C] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
+                          >
+                            <DownloadIcon className="h-3 w-3" />
+                            <span>Download</span>
+                          </a>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ) : null}
           </div>

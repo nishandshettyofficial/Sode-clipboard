@@ -2,7 +2,7 @@ import {
   CLIPBOARD_BUCKET_NAME,
   MAX_CLIPBOARD_FILE_BYTES,
   getServerClipboardEnv,
-} from "@/lib/server/clipboard-security";
+} from "./clipboard-security.ts";
 
 export interface ClipboardItemRow {
   id: string;
@@ -350,5 +350,69 @@ export async function deleteStorageObject(storagePath: string): Promise<boolean>
     return response.ok || response.status === 404;
   } catch {
     return false;
+  }
+}
+
+export async function uploadJsonToStorage(
+  storagePath: string,
+  payload: unknown
+): Promise<{ ok: true; sizeBytes: number } | { ok: false; message: string }> {
+  const { supabaseUrl, supabaseSecretKey } = getServerClipboardEnv();
+  const body = JSON.stringify(payload);
+  const sizeBytes = Buffer.byteLength(body, "utf8");
+
+  try {
+    const response = await fetch(
+      `${supabaseUrl}/storage/v1/object/${CLIPBOARD_BUCKET_NAME}/${storagePath}`,
+      {
+        method: "POST",
+        headers: {
+          apikey: supabaseSecretKey,
+          Authorization: `Bearer ${supabaseSecretKey}`,
+          "Content-Type": "application/json",
+          "x-upsert": "true",
+        },
+        body,
+        cache: "no-store",
+      }
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: `Failed to store bundle manifest (${response.status}).`,
+      };
+    }
+    return { ok: true, sizeBytes };
+  } catch {
+    return { ok: false, message: "Network error storing bundle manifest." };
+  }
+}
+
+export async function downloadJsonFromStorage<T>(
+  storagePath: string
+): Promise<{ ok: true; data: T } | { ok: false; message: string }> {
+  const { supabaseUrl, supabaseSecretKey } = getServerClipboardEnv();
+  try {
+    const response = await fetch(
+      `${supabaseUrl}/storage/v1/object/${CLIPBOARD_BUCKET_NAME}/${storagePath}`,
+      {
+        method: "GET",
+        headers: {
+          apikey: supabaseSecretKey,
+          Authorization: `Bearer ${supabaseSecretKey}`,
+        },
+        cache: "no-store",
+      }
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: `Failed to read bundle manifest (${response.status}).`,
+      };
+    }
+    const data = (await response.json()) as T;
+    return { ok: true, data };
+  } catch {
+    return { ok: false, message: "Network error reading bundle manifest." };
   }
 }

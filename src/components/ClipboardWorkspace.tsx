@@ -107,6 +107,31 @@ export function ClipboardWorkspace() {
         return;
       }
 
+      if (
+        payload.type === "bundle" &&
+        Array.isArray(payload.items) &&
+        typeof payload.createdAt === "number" &&
+        typeof payload.expiresAt === "number"
+      ) {
+        setRetrieveStatus({
+          kind: "success",
+          entry: {
+            code,
+            type: "bundle",
+            totalFiles:
+              typeof payload.totalFiles === "number"
+                ? payload.totalFiles
+                : payload.items.length,
+            totalSize:
+              typeof payload.totalSize === "number" ? payload.totalSize : 0,
+            items: payload.items,
+            createdAt: payload.createdAt,
+            expiresAt: payload.expiresAt,
+          },
+        });
+        return;
+      }
+
       setRetrieveStatus({
         kind: "error",
         message: "Unexpected response from server.",

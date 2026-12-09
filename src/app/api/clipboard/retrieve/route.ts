@@ -4,15 +4,18 @@ import {
   NO_STORE_SECURITY_HEADERS,
   computeCodeDigest,
   getServerClipboardEnv,
+  isBundleManifestRow,
   isSafeInlinePreviewMime,
   normalizeMimeType,
   sanitizeOriginalFilename,
+  type BundleManifest,
 } from "@/lib/server/clipboard-security";
 import { enforceRetrieveRateLimit, getClientIp } from "@/lib/server/rate-limit";
 import {
   createSignedStorageUrl,
   deleteExpiredClipboardItem,
   deleteStorageObject,
+  downloadJsonFromStorage,
   findClipboardItemByDigest,
 } from "@/lib/server/supabase-rest";
 
@@ -81,9 +84,25 @@ export async function POST(request: Request) {
   const nowMs = Date.now();
   const expiresAtMs = new Date(lookup.row.expires_at).getTime();
   if (isClipboardItemExpired(lookup.row.expires_at, nowMs)) {
-    const fileCleaned = lookup.row.storage_path
-      ? await deleteStorageObject(lookup.row.storage_path)
-      : true;
+    let fileCleaned = true;
+    if (lookup.row.storage_path) {
+      if (isBundleManifestRow(lookup.row)) {
+        const manifest = await downloadJsonFromStorage<BundleManifest>(
+          lookup.row.storage_path
+        );
+        if (manifest.ok && Array.isArray(manifest.data.items)) {
+          for (const item of manifest.data.items) {
+            if (item.storagePath) {
+              const deleted = await deleteStorageObject(item.storagePath);
+              if (!deleted) fileCleaned = false;
+            }
+          }
+        }
+      }
+      if (fileCleaned) {
+        fileCleaned = await deleteStorageObject(lookup.row.storage_path);
+      }
+    }
     if (fileCleaned) {
       await deleteExpiredClipboardItem(lookup.row.id, new Date(nowMs).toISOString());
     }
@@ -114,14 +133,101 @@ export async function POST(request: Request) {
     return jsonNoStore({ error: "Stored file reference is missing." }, 404);
   }
 
-  const sanitizedFilename = sanitizeOriginalFilename(
-    lookup.row.original_filename ?? "file"
-  );
-  const mimeType = normalizeMimeType(lookup.row.mime_type ?? undefined);
   const remainingSeconds = Math.max(
     10,
     Math.ceil((expiresAtMs - nowMs) / 1000)
   );
+
+  if (isBundleManifestRow(lookup.row)) {
+    const manifestResult = await downloadJsonFromStorage<BundleManifest>(
+      lookup.row.storage_path
+    );
+    if (!manifestResult.ok || !Array.isArray(manifestResult.data.items)) {
+      return jsonNoStore(
+        { error: "Could not load shared folder manifest." },
+        500
+      );
+    }
+
+    const resolvedItems: Array<{
+      id: string;
+      relativePath: string;
+      fileName: string;
+      fileSize: number;
+      mimeType: string;
+      downloadUrl: string;
+      previewUrl: string | null;
+    }> = [];
+
+    const batchSize = 8;
+    const rawItems = manifestResult.data.items;
+    for (let i = 0; i < rawItems.length; i += batchSize) {
+      const slice = rawItems.slice(i, i + batchSize);
+      const signedBatch = await Promise.all(
+        slice.map(async (item) => {
+          const safeName = sanitizeOriginalFilename(item.fileName || "file");
+          const safeMime = normalizeMimeType(item.mimeType);
+          const downloadSigned = await createSignedStorageUrl({
+            storagePath: item.storagePath,
+            expiresInSeconds: remainingSeconds,
+            downloadFilename: safeName,
+          });
+          if (!downloadSigned.ok) {
+            return null;
+          }
+
+          let previewUrl: string | null = null;
+          if (isSafeInlinePreviewMime(safeMime)) {
+            const previewSigned = await createSignedStorageUrl({
+              storagePath: item.storagePath,
+              expiresInSeconds: remainingSeconds,
+            });
+            if (previewSigned.ok) {
+              previewUrl = previewSigned.signedUrl;
+            }
+          }
+
+          return {
+            id: item.id,
+            relativePath: item.relativePath,
+            fileName: safeName,
+            fileSize: item.fileSize,
+            mimeType: safeMime,
+            downloadUrl: downloadSigned.signedUrl,
+            previewUrl,
+          };
+        })
+      );
+
+      for (const resolved of signedBatch) {
+        if (!resolved) {
+          return jsonNoStore(
+            { error: "Could not generate temporary download links for all files." },
+            500
+          );
+        }
+        resolvedItems.push(resolved);
+      }
+    }
+
+    return jsonNoStore(
+      {
+        code: normalizedCode,
+        type: "bundle",
+        totalFiles: manifestResult.data.totalFiles,
+        totalSize: manifestResult.data.totalSize,
+        items: resolvedItems,
+        createdAt: new Date(lookup.row.created_at).getTime(),
+        expiresAt: expiresAtMs,
+      },
+      200
+    );
+  }
+
+  const sanitizedFilename = sanitizeOriginalFilename(
+    lookup.row.original_filename ?? "file"
+  );
+  const mimeType = normalizeMimeType(lookup.row.mime_type ?? undefined);
 
   const downloadSigned = await createSignedStorageUrl({
     storagePath: lookup.row.storage_path,

@@ -1,4 +1,11 @@
-import { MAX_FILE_SIZE_BYTES, type ClipboardEntry } from "@/types/clipboard";
+import type { QueuedBundleFile } from "./bundle-client.ts";
+import {
+  MAX_BUNDLE_FILES,
+  MAX_BUNDLE_TOTAL_BYTES,
+  MAX_FILE_SIZE_BYTES,
+  type ClipboardBundleItem,
+  type ClipboardEntry,
+} from "../types/clipboard.ts";
 
 type UploadInitResponse =
   | {
@@ -171,6 +178,198 @@ export async function uploadClipboardFile(
     fileName: saved.fileName,
     fileSize: saved.fileSize,
     mimeType: saved.mimeType,
+    createdAt: saved.createdAt,
+    expiresAt: saved.expiresAt,
+  };
+}
+
+type BatchUploadInitTarget = UploadInitResponse & { clientId: string };
+
+export async function uploadClipboardBundle(params: {
+  files: QueuedBundleFile[];
+  onFileUpdate: (
+    id: string,
+    patch: Partial<Pick<QueuedBundleFile, "status" | "progress" | "storagePath" | "error">>
+  ) => void;
+  onOverallProgress: (percent: number) => void;
+}): Promise<ClipboardEntry> {
+  const { files, onFileUpdate, onOverallProgress } = params;
+
+  if (files.length === 0) {
+    throw new Error("Select at least one file or folder.");
+  }
+  if (files.length > MAX_BUNDLE_FILES) {
+    throw new Error(`Maximum ${MAX_BUNDLE_FILES} files allowed per session.`);
+  }
+
+  let totalBytes = 0;
+  for (const item of files) {
+    if (item.file.size <= 0) {
+      throw new Error(`File "${item.relativePath}" is empty.`);
+    }
+    if (item.file.size > MAX_FILE_SIZE_BYTES) {
+      throw new Error(`File "${item.relativePath}" exceeds the 50 MB limit.`);
+    }
+    totalBytes += item.file.size;
+  }
+  if (totalBytes > MAX_BUNDLE_TOTAL_BYTES) {
+    throw new Error("Total upload size exceeds the 250 MB limit.");
+  }
+
+  const progressMap = new Map<string, number>();
+  const storagePathMap = new Map<string, string>();
+
+  for (const item of files) {
+    if (item.status === "uploaded" && item.storagePath) {
+      progressMap.set(item.id, 100);
+      storagePathMap.set(item.id, item.storagePath);
+    } else {
+      progressMap.set(item.id, 0);
+    }
+  }
+
+  const emitOverall = () => {
+    const weighted = files.reduce((sum, item) => {
+      const pct = progressMap.get(item.id) ?? 0;
+      return sum + (item.file.size * pct) / 100;
+    }, 0);
+    const pct = totalBytes > 0 ? Math.min(95, Math.round((weighted / totalBytes) * 95)) : 0;
+    onOverallProgress(pct);
+  };
+
+  emitOverall();
+
+  const pending = files.filter((item) => !(item.status === "uploaded" && item.storagePath));
+
+  if (pending.length > 0) {
+    const initRes = await fetch("/api/clipboard/upload-init", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        files: pending.map((item) => ({
+          clientId: item.id,
+          fileName: item.file.name,
+          fileSize: item.file.size,
+          mimeType: item.mimeType,
+        })),
+      }),
+    });
+
+    if (!initRes.ok) {
+      throw new Error(await readErrorMessage(initRes, "Could not initialize batch upload."));
+    }
+
+    const initJson = (await initRes.json()) as { files?: BatchUploadInitTarget[] };
+    const targets = initJson.files ?? [];
+    const targetById = new Map(targets.map((t) => [t.clientId, t]));
+
+    let nextIndex = 0;
+    let firstError: string | null = null;
+    const concurrency = Math.min(3, pending.length);
+
+    const worker = async () => {
+      while (nextIndex < pending.length) {
+        const currentIndex = nextIndex;
+        nextIndex += 1;
+        const item = pending[currentIndex];
+        const target = targetById.get(item.id);
+
+        if (!target) {
+          const msg = `Missing upload target for "${item.relativePath}".`;
+          onFileUpdate(item.id, { status: "failed", error: msg });
+          firstError = firstError ?? msg;
+          continue;
+        }
+
+        onFileUpdate(item.id, { status: "uploading", progress: 5, error: undefined });
+        progressMap.set(item.id, 5);
+        emitOverall();
+
+        try {
+          if (target.mode === "signed") {
+            const putRes = await fetch(target.uploadUrl, {
+              method: "PUT",
+              headers: { "Content-Type": target.mimeType },
+              body: item.file,
+            });
+            if (!putRes.ok) {
+              throw new Error(`Storage upload failed (${putRes.status}).`);
+            }
+          } else {
+            await uploadResumableChunks({
+              file: item.file,
+              uploadId: target.uploadId,
+              chunkSize: target.chunkSize,
+              onProgress: (pct) => {
+                progressMap.set(item.id, pct);
+                onFileUpdate(item.id, { progress: pct });
+                emitOverall();
+              },
+            });
+          }
+
+          storagePathMap.set(item.id, target.storagePath);
+          progressMap.set(item.id, 100);
+          onFileUpdate(item.id, {
+            status: "uploaded",
+            progress: 100,
+            storagePath: target.storagePath,
+            error: undefined,
+          });
+          emitOverall();
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Upload failed.";
+          onFileUpdate(item.id, { status: "failed", error: message });
+          firstError = firstError ?? `${item.relativePath}: ${message}`;
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+    if (firstError) {
+      throw new Error(firstError);
+    }
+  }
+
+  onOverallProgress(97);
+
+  const sendRes = await fetch("/api/clipboard/send", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      type: "bundle",
+      files: files.map((item) => ({
+        relativePath: item.relativePath,
+        storagePath: storagePathMap.get(item.id),
+        fileSize: item.file.size,
+        mimeType: item.mimeType,
+      })),
+    }),
+  });
+
+  if (!sendRes.ok) {
+    throw new Error(await readErrorMessage(sendRes, "Could not finalize shared folder."));
+  }
+
+  const saved = (await sendRes.json()) as {
+    code: string;
+    type: "bundle";
+    totalFiles: number;
+    totalSize: number;
+    items: ClipboardBundleItem[];
+    createdAt: number;
+    expiresAt: number;
+  };
+
+  onOverallProgress(100);
+
+  return {
+    code: saved.code,
+    type: "bundle",
+    totalFiles: saved.totalFiles,
+    totalSize: saved.totalSize,
+    items: saved.items,
     createdAt: saved.createdAt,
     expiresAt: saved.expiresAt,
   };

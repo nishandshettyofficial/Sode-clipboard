@@ -1,4 +1,8 @@
-import type { ClipboardItemRow } from "@/lib/server/supabase-rest";
+import {
+  isBundleManifestRow,
+  type BundleManifest,
+} from "./clipboard-security.ts";
+import type { ClipboardItemRow } from "./supabase-rest.ts";
 
 export function isClipboardItemExpired(
   expiresAtIso: string,
@@ -15,6 +19,9 @@ export interface CleanupDependencies {
     nowIso: string,
     limit: number
   ) => Promise<{ ok: true; rows: ClipboardItemRow[] } | { ok: false; message: string }>;
+  fetchManifest?: (
+    storagePath: string
+  ) => Promise<{ ok: true; data: BundleManifest } | { ok: false; message: string }>;
   deleteFile?: (storagePath: string) => Promise<boolean>;
   deleteRecord?: (id: string, nowIso: string) => Promise<boolean>;
 }
@@ -42,12 +49,17 @@ export async function cleanupExpiredClipboardItems(
   const batchSize = deps.batchSize ?? 100;
 
   let fetchExpired = deps.fetchExpired;
+  let fetchManifest = deps.fetchManifest;
   let deleteFile = deps.deleteFile;
   let deleteRecord = deps.deleteRecord;
 
-  if (!fetchExpired || !deleteFile || !deleteRecord) {
-    const rest = await import("@/lib/server/supabase-rest");
+  if (!fetchExpired || !fetchManifest || !deleteFile || !deleteRecord) {
+    const rest = await import("./supabase-rest.ts");
     fetchExpired = fetchExpired ?? rest.fetchExpiredClipboardItems;
+    fetchManifest =
+      fetchManifest ??
+      ((storagePath: string) =>
+        rest.downloadJsonFromStorage<BundleManifest>(storagePath));
     deleteFile = deleteFile ?? rest.deleteStorageObject;
     deleteRecord = deleteRecord ?? rest.deleteExpiredClipboardItem;
   }
@@ -75,6 +87,26 @@ export async function cleanupExpiredClipboardItems(
     }
 
     if (row.content_type !== "text" && row.storage_path) {
+      if (isBundleManifestRow(row)) {
+        const manifestResult = await fetchManifest(row.storage_path);
+        if (manifestResult.ok && Array.isArray(manifestResult.data.items)) {
+          let childFailed = false;
+          for (const item of manifestResult.data.items) {
+            if (item.storagePath) {
+              const deleted = await deleteFile(item.storagePath);
+              if (!deleted) {
+                childFailed = true;
+                break;
+              }
+            }
+          }
+          if (childFailed) {
+            failed += 1;
+            continue;
+          }
+        }
+      }
+
       const storageDeleted = await deleteFile(row.storage_path);
       if (!storageDeleted) {
         failed += 1;
