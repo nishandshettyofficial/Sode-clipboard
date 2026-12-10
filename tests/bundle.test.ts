@@ -3,6 +3,7 @@ import test from "node:test";
 import { unzipSync } from "fflate";
 import {
   createZipFromBundleItems,
+  extractPastedFiles,
   mergeQueuedFiles,
   type QueuedBundleFile,
 } from "../src/lib/bundle-client.ts";
@@ -324,4 +325,69 @@ test("cleanupExpiredClipboardItems deletes all bundle child objects before manif
     "file/2026-12-09/manifest.json",
   ]);
   assert.deepEqual(deletedRows, ["bundle-row-1"]);
+});
+
+test("extractPastedFiles extracts pasted images and files from clipboardData", async () => {
+  const pastedPng = new File([new Uint8Array([137, 80, 78, 71])], "screenshot.png", {
+    type: "image/png",
+  });
+  const mockClipboard = {
+    items: [
+      {
+        kind: "file",
+        getAsFile: () => pastedPng,
+      },
+    ],
+    files: [pastedPng],
+  } as unknown as DataTransfer;
+
+  const extracted = await extractPastedFiles(mockClipboard);
+  assert.equal(extracted.length, 1);
+  assert.equal(extracted[0]?.file.name, "screenshot.png");
+  assert.equal(extracted[0]?.relativePath, "screenshot.png");
+
+  const emptyExtracted = await extractPastedFiles(null);
+  assert.deepEqual(emptyExtracted, []);
+
+  const nestedFile = new File(["hello"], "notes.md", { type: "text/markdown" });
+  const dirEntry = {
+    isFile: false,
+    isDirectory: true,
+    name: "pasted-folder",
+    createReader: () => {
+      let readOnce = false;
+      return {
+        readEntries: (cb: (entries: unknown[]) => void) => {
+          if (readOnce) {
+            cb([]);
+            return;
+          }
+          readOnce = true;
+          cb([
+            {
+              isFile: true,
+              isDirectory: false,
+              name: "notes.md",
+              file: (onFile: (f: File) => void) => onFile(nestedFile),
+            },
+          ]);
+        },
+      };
+    },
+  };
+
+  const folderClipboard = {
+    items: [
+      {
+        kind: "file",
+        webkitGetAsEntry: () => dirEntry,
+        getAsFile: () => null,
+      },
+    ],
+    files: [],
+  } as unknown as DataTransfer;
+
+  const folderExtracted = await extractPastedFiles(folderClipboard);
+  assert.equal(folderExtracted.length, 1);
+  assert.equal(folderExtracted[0]?.relativePath, "pasted-folder/notes.md");
 });

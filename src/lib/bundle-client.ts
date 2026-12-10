@@ -96,6 +96,47 @@ export async function extractDroppedFiles(
   }));
 }
 
+export async function extractPastedFiles(
+  clipboardData: DataTransfer | null
+): Promise<Array<{ file: File; relativePath: string }>> {
+  if (!clipboardData) return [];
+
+  // Snapshot entries and files synchronously before any await clears DataTransferItemList.
+  const fileItems = clipboardData.items
+    ? Array.from(clipboardData.items).filter((item) => item.kind === "file")
+    : [];
+
+  const entries = fileItems
+    .map((item) =>
+      typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null
+    )
+    .filter((entry): entry is FileSystemEntry => entry !== null);
+
+  const fallbackFiles =
+    fileItems.length > 0
+      ? fileItems
+          .map((item) => item.getAsFile())
+          .filter((file): file is File => file !== null)
+      : Array.from(clipboardData.files ?? []);
+
+  if (entries.length > 0) {
+    const collected: Array<{ file: File; relativePath: string }> = [];
+    for (const entry of entries) {
+      await traverseEntry(entry, "", collected);
+    }
+    if (collected.length > 0) {
+      return collected;
+    }
+  }
+
+  return fallbackFiles.map((file) => ({
+    file,
+    relativePath: sanitizeClientRelativePath(
+      file.webkitRelativePath || file.name || "pasted-file"
+    ),
+  }));
+}
+
 export function mergeQueuedFiles(
   existing: QueuedBundleFile[],
   incoming: Array<{ file: File; relativePath: string }>
