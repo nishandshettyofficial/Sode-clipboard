@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -65,10 +65,38 @@ export function SendPanel({
   const [sendError, setSendError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [uploadMenuOpen, setUploadMenuOpen] = useState<"dropzone" | "header" | null>(
+    null
+  );
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const uploadMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!uploadMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        uploadMenuRef.current &&
+        event.target instanceof Node &&
+        !uploadMenuRef.current.contains(event.target)
+      ) {
+        setUploadMenuOpen(null);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setUploadMenuOpen(null);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [uploadMenuOpen]);
 
   const handlePasteFromClipboard = async () => {
     setPasteNotice(null);
@@ -517,7 +545,7 @@ export function SendPanel({
             >
               <UploadCloudIcon className="h-8 w-8 text-[#0B162C]" />
               <p className="mt-3 text-sm font-medium text-[#0B162C]">
-                Drop image (max 50 MB)
+                Drop image
               </p>
               <button
                 type="button"
@@ -581,29 +609,59 @@ export function SendPanel({
                     {formatBytes(totalQueuedBytes)}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div
+                  ref={uploadMenuOpen === "header" ? uploadMenuRef : undefined}
+                  className="relative flex items-center gap-2"
+                >
                   <button
                     type="button"
                     disabled={isSending}
-                    onClick={() => fileInputRef.current?.click()}
+                    aria-expanded={uploadMenuOpen === "header"}
+                    onClick={() =>
+                      setUploadMenuOpen((prev) =>
+                        prev === "header" ? null : "header"
+                      )
+                    }
                     className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] disabled:opacity-40 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
                   >
-                    + Files
+                    + Add
                   </button>
-                  <button
-                    type="button"
-                    disabled={isSending}
-                    onClick={() => folderInputRef.current?.click()}
-                    className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] disabled:opacity-40 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
-                  >
-                    + Folder
-                  </button>
+                  {uploadMenuOpen === "header" ? (
+                    <div
+                      role="menu"
+                      className="absolute right-14 top-8 z-30 w-36 overflow-hidden rounded-xl border border-[#E2E6EE] bg-white p-1 shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setUploadMenuOpen(null);
+                          fileInputRef.current?.click();
+                        }}
+                        className="flex w-full items-center rounded-lg px-3 py-1.5 text-left text-xs font-medium text-[#0B162C] hover:bg-[#F1F3F7] dark:text-neutral-100 dark:hover:bg-neutral-800"
+                      >
+                        Files
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setUploadMenuOpen(null);
+                          folderInputRef.current?.click();
+                        }}
+                        className="flex w-full items-center rounded-lg px-3 py-1.5 text-left text-xs font-medium text-[#0B162C] hover:bg-[#F1F3F7] dark:text-neutral-100 dark:hover:bg-neutral-800"
+                      >
+                        Folder
+                      </button>
+                    </div>
+                  ) : null}
                   <button
                     type="button"
                     disabled={isSending}
                     onClick={() => {
                       setQueuedFiles([]);
                       setSendError(null);
+                      setUploadMenuOpen(null);
                     }}
                     className="rounded-lg px-2 py-1 text-xs font-medium text-[#5B6475] transition-colors duration-150 hover:bg-[#F1F3F7] hover:text-[#0B162C] disabled:opacity-40 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
                   >
@@ -683,21 +741,51 @@ export function SendPanel({
               <p className="mt-1 text-xs text-[#5B6475] dark:text-neutral-400">
                 50 MB/file · 250 MB max
               </p>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <div
+                ref={uploadMenuOpen === "dropzone" ? uploadMenuRef : undefined}
+                className="relative mt-4 flex justify-center"
+              >
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  aria-expanded={uploadMenuOpen === "dropzone"}
+                  onClick={() =>
+                    setUploadMenuOpen((prev) =>
+                      prev === "dropzone" ? null : "dropzone"
+                    )
+                  }
                   className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7] dark:bg-neutral-900 dark:text-neutral-100 dark:ring-neutral-800 dark:hover:bg-neutral-800"
                 >
-                  Files
+                  Browse
                 </button>
-                <button
-                  type="button"
-                  onClick={() => folderInputRef.current?.click()}
-                  className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7] dark:bg-neutral-900 dark:text-neutral-100 dark:ring-neutral-800 dark:hover:bg-neutral-800"
-                >
-                  Folder
-                </button>
+                {uploadMenuOpen === "dropzone" ? (
+                  <div
+                    role="menu"
+                    className="absolute top-10 z-30 w-36 overflow-hidden rounded-xl border border-[#E2E6EE] bg-white p-1 text-left shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUploadMenuOpen(null);
+                        fileInputRef.current?.click();
+                      }}
+                      className="flex w-full items-center rounded-lg px-3 py-1.5 text-xs font-medium text-[#0B162C] hover:bg-[#F1F3F7] dark:text-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      Files
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setUploadMenuOpen(null);
+                        folderInputRef.current?.click();
+                      }}
+                      className="flex w-full items-center rounded-lg px-3 py-1.5 text-xs font-medium text-[#0B162C] hover:bg-[#F1F3F7] dark:text-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      Folder
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           )}
