@@ -401,7 +401,7 @@ export function ShareQrCard({ code }: ShareQrCardProps) {
       {qrDataUrl ? (
         <a
           href={qrDataUrl}
-          download={`sode-clipboard-${code}.png`}
+          download={`clipzo-${code}.png`}
           className="inline-flex w-44 items-center justify-center gap-1.5 rounded-lg border border-[#E2E6EE] bg-white px-3 py-1.5 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
         >
           <DownloadIcon className="h-3.5 w-3.5" />

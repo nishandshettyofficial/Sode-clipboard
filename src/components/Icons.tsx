@@ -2,7 +2,7 @@ import type { SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
-export function ClipBridgeMark(props: IconProps) {
+export function ClipzoMark(props: IconProps) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -10,31 +10,29 @@ export function ClipBridgeMark(props: IconProps) {
       aria-hidden="true"
       {...props}
     >
-      <rect
-        x="3"
-        y="4"
-        width="13"
-        height="16"
-        rx="3"
-        stroke="currentColor"
-        strokeWidth="1.75"
+      <path
+        d="M8.5 4.25C8.5 3.2835 9.2835 2.5 10.25 2.5H13.75C14.7165 2.5 15.5 3.2835 15.5 4.25V5.5H8.5V4.25Z"
+        fill="currentColor"
       />
       <path
-        d="M7 4V3.5A1.5 1.5 0 0 1 8.5 2h2A1.5 1.5 0 0 1 12 3.5V4"
+        d="M16.5 6H18C19.3807 6 20.5 7.11929 20.5 8.5V18.5C20.5 19.8807 19.3807 21 18 21H6C4.61929 21 3.5 19.8807 3.5 18.5V8.5C3.5 7.11929 4.61929 6 6 6H7.5"
         stroke="currentColor"
-        strokeWidth="1.75"
+        strokeWidth="1.85"
         strokeLinecap="round"
       />
       <path
-        d="M12.5 12H20.5M20.5 12L17.5 9M20.5 12L17.5 15"
+        d="M8.25 10.5H15.5L8.75 16.5H15.75"
         stroke="currentColor"
-        strokeWidth="1.75"
+        strokeWidth="2.1"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      <circle cx="16.75" cy="10.5" r="1.15" fill="currentColor" />
     </svg>
   );
 }
+
+export const ClipBridgeMark = ClipzoMark;
 
 export function TextIcon(props: IconProps) {
   return (

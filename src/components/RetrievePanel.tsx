@@ -143,7 +143,7 @@ export function RetrievePanel({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `sode-clipboard-${code}.zip`;
+      anchor.download = `clipzo-${code}.zip`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -470,7 +470,7 @@ export function RetrievePanel({
                   </div>
                   <a
                     href={retrieveStatus.entry.downloadUrl}
-                    download={retrieveStatus.entry.fileName ?? "sode-clipboard-file"}
+                    download={retrieveStatus.entry.fileName ?? "clipzo-file"}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B162C] px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
                   >
                     <DownloadIcon className="h-3.5 w-3.5" />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ClipBridgeMark, CloseIcon, MenuIcon } from "@/components/Icons";
+import { ClipzoMark, CloseIcon, MenuIcon } from "@/components/Icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 const NAV_LINKS = [
@@ -21,10 +21,10 @@ export function Header() {
           className="inline-flex items-center gap-2.5 text-[#0B162C] transition-opacity duration-150 hover:opacity-80 dark:text-neutral-100"
         >
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0B162C] text-white dark:bg-neutral-100 dark:text-black">
-            <ClipBridgeMark className="h-4.5 w-4.5" />
+            <ClipzoMark className="h-4.5 w-4.5" />
           </span>
           <span className="text-[15px] font-semibold tracking-tight">
-            Sode-clipboard
+            Clipzo
           </span>
         </a>
 

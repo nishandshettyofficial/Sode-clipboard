@@ -1,4 +1,4 @@
-import { ClipBridgeMark } from "@/components/Icons";
+import { ClipzoMark } from "@/components/Icons";
 
 export function AboutSection() {
   return (
@@ -32,8 +32,8 @@ export function AboutSection() {
       <footer className="mt-auto border-t border-[#E2E6EE] bg-white dark:border-neutral-800 dark:bg-neutral-950">
         <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-4 px-4 py-6 text-xs text-[#5B6475] dark:text-neutral-400 sm:flex-row sm:items-center sm:px-6">
           <div className="inline-flex items-center gap-2 text-[#0B162C] dark:text-neutral-100">
-            <ClipBridgeMark className="h-4 w-4" />
-            <span className="font-semibold">Sode-clipboard</span>
+            <ClipzoMark className="h-4 w-4" />
+            <span className="font-semibold">Clipzo</span>
           </div>
           <p>Temporary cross-device clipboard.</p>
         </div>

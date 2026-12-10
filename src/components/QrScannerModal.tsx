@@ -14,7 +14,7 @@ export function QrScannerModal({ onClose, onDetected }: QrScannerModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [scanHint, setScanHint] = useState<string>("Point your camera at a Sode-clipboard QR code.");
+  const [scanHint, setScanHint] = useState<string>("Point your camera at a Clipzo QR code.");
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

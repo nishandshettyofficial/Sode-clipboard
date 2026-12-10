@@ -19,13 +19,13 @@ const STEPS: ReadonlyArray<StepSpec> = [
     number: "02",
     title: "Receive a 6-digit code",
     description:
-      "Sode-clipboard generates a short numeric code linked to your item for 1,000 seconds.",
+      "Clipzo generates a short numeric code linked to your item for 1,000 seconds.",
   },
   {
     number: "03",
     title: "Retrieve on any device",
     description:
-      "Open Sode-clipboard on your phone, tablet, or second laptop, enter the 6 digits, and copy or download.",
+      "Open Clipzo on your phone, tablet, or second laptop, enter the 6 digits, and copy or download.",
   },
 ];
 
@@ -106,7 +106,7 @@ export function HowItWorks() {
                 <span className="h-2.5 w-2.5 rounded-full bg-[#D7DCE5] dark:bg-neutral-700" />
               </div>
               <span className="font-mono text-[11px] text-[#5B6475] dark:text-neutral-400">
-                sode-clipboard.vercel.app
+                clipzo.app
               </span>
               <button
                 type="button"
