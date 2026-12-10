@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { unzipSync } from "fflate";
 import {
+  buildFolderTree,
   createZipFromBundleItems,
   extractPastedFiles,
+  isIgnoredSystemFile,
   mergeQueuedFiles,
+  saveBundleToDirectory,
+  type DirectoryHandleLike,
   type QueuedBundleFile,
 } from "../src/lib/bundle-client.ts";
 import { cleanupExpiredClipboardItems } from "../src/lib/server/clipboard-cleanup.ts";
@@ -390,4 +394,90 @@ test("extractPastedFiles extracts pasted images and files from clipboardData", a
   const folderExtracted = await extractPastedFiles(folderClipboard);
   assert.equal(folderExtracted.length, 1);
   assert.equal(folderExtracted[0]?.relativePath, "pasted-folder/notes.md");
+});
+
+test("mergeQueuedFiles ignores OS metadata files like .DS_Store and Thumbs.db", () => {
+  assert.equal(isIgnoredSystemFile("folder/.DS_Store"), true);
+  assert.equal(isIgnoredSystemFile("folder/Thumbs.db"), true);
+  assert.equal(isIgnoredSystemFile("folder/._poster.png"), true);
+  assert.equal(isIgnoredSystemFile("folder/poster.png"), false);
+
+  const dsStore = new File([new Uint8Array([1, 2, 3])], ".DS_Store");
+  const poster = new File([new Uint8Array([4, 5, 6])], "poster.png", {
+    type: "image/png",
+  });
+
+  const merged = mergeQueuedFiles([], [
+    { file: dsStore, relativePath: "my-folder/.DS_Store" },
+    { file: poster, relativePath: "my-folder/poster.png" },
+  ]);
+
+  assert.equal(merged.files.length, 1);
+  assert.equal(merged.files[0]?.relativePath, "my-folder/poster.png");
+});
+
+test("buildFolderTree and saveBundleToDirectory preserve nested folder structure", async () => {
+  const items = [
+    {
+      id: "1",
+      relativePath: "project/src/index.ts",
+      fileName: "index.ts",
+      fileSize: 12,
+      mimeType: "text/plain",
+      downloadUrl: "https://example.test/index",
+    },
+    {
+      id: "2",
+      relativePath: "project/README.md",
+      fileName: "README.md",
+      fileSize: 8,
+      mimeType: "text/markdown",
+      downloadUrl: "https://example.test/readme",
+    },
+  ];
+
+  const tree = buildFolderTree(items);
+  assert.equal(tree.folders.length, 1);
+  assert.equal(tree.folders[0]?.name, "project");
+  assert.equal(tree.folders[0]?.files.length, 1);
+  assert.equal(tree.folders[0]?.folders[0]?.name, "src");
+  assert.equal(tree.folders[0]?.folders[0]?.files[0]?.fileName, "index.ts");
+
+  const writtenFiles = new Map<string, Uint8Array>();
+  const makeDir = (prefix: string): DirectoryHandleLike => ({
+    getDirectoryHandle: async (name: string) =>
+      makeDir(prefix ? `${prefix}/${name}` : name),
+    getFileHandle: async (name: string) => {
+      const fullPath = prefix ? `${prefix}/${name}` : name;
+      return {
+        createWritable: async () => ({
+          write: async (data) => {
+            writtenFiles.set(fullPath, new Uint8Array(data as Uint8Array));
+          },
+          close: async () => {},
+        }),
+      };
+    },
+  });
+
+  await saveBundleToDirectory(
+    items,
+    makeDir(""),
+    undefined,
+    (async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/index")) {
+        return new Response("export {};\n", { status: 200 });
+      }
+      return new Response("# Docs\n", { status: 200 });
+    }) as typeof fetch
+  );
+
+  assert.equal(
+    new TextDecoder().decode(writtenFiles.get("project/src/index.ts")),
+    "export {};\n"
+  );
+  assert.equal(
+    new TextDecoder().decode(writtenFiles.get("project/README.md")),
+    "# Docs\n"
+  );
 });

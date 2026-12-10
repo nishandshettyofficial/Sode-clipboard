@@ -19,6 +19,22 @@ export interface QueuedBundleFile {
   error?: string;
 }
 
+const IGNORED_SYSTEM_NAMES = new Set([
+  ".ds_store",
+  "ds_store",
+  "thumbs.db",
+  "desktop.ini",
+  "__macosx",
+]);
+
+export function isIgnoredSystemFile(relativePath: string): boolean {
+  const segments = relativePath.replace(/\\/g, "/").split("/");
+  return segments.some((seg) => {
+    const lower = seg.trim().toLowerCase();
+    return IGNORED_SYSTEM_NAMES.has(lower) || lower.startsWith("._");
+  });
+}
+
 export function sanitizeClientRelativePath(rawPath: string): string {
   const normalized = rawPath.replace(/\\/g, "/");
   const segments = normalized
@@ -148,7 +164,11 @@ export function mergeQueuedFiles(
 
   for (let i = 0; i < incoming.length; i += 1) {
     const { file, relativePath } = incoming[i];
-    const cleanPath = sanitizeClientRelativePath(relativePath || file.name);
+    const rawTarget = relativePath || file.name;
+    if (isIgnoredSystemFile(rawTarget)) {
+      continue;
+    }
+    const cleanPath = sanitizeClientRelativePath(rawTarget);
 
     if (file.size <= 0) {
       errors.push(`"${cleanPath}" is empty (0 B) and was skipped.`);
@@ -226,4 +246,116 @@ export async function createZipFromBundleItems(
   }
 
   return zipSync(filesMap, { level: 6 });
+}
+
+export interface FolderTreeNode {
+  name: string;
+  path: string;
+  folders: FolderTreeNode[];
+  files: ClipboardBundleItem[];
+}
+
+export function buildFolderTree(items: ClipboardBundleItem[]): FolderTreeNode {
+  const root: FolderTreeNode = {
+    name: "",
+    path: "",
+    folders: [],
+    files: [],
+  };
+
+  const folderMap = new Map<string, FolderTreeNode>();
+  folderMap.set("", root);
+
+  const ensureFolder = (folderPath: string): FolderTreeNode => {
+    const existing = folderMap.get(folderPath);
+    if (existing) return existing;
+
+    const parts = folderPath.split("/");
+    const name = parts[parts.length - 1] ?? folderPath;
+    const parentPath = parts.slice(0, -1).join("/");
+    const parent = ensureFolder(parentPath);
+
+    const node: FolderTreeNode = {
+      name,
+      path: folderPath,
+      folders: [],
+      files: [],
+    };
+    parent.folders.push(node);
+    folderMap.set(folderPath, node);
+    return node;
+  };
+
+  for (const item of items) {
+    const cleanPath = sanitizeClientRelativePath(item.relativePath || item.fileName);
+    const slashIdx = cleanPath.lastIndexOf("/");
+    if (slashIdx === -1) {
+      root.files.push(item);
+    } else {
+      const folderPath = cleanPath.slice(0, slashIdx);
+      const folder = ensureFolder(folderPath);
+      folder.files.push(item);
+    }
+  }
+
+  return root;
+}
+
+export interface DirectoryWritableLike {
+  write: (data: Uint8Array | ArrayBuffer | Blob) => Promise<void>;
+  close: () => Promise<void>;
+}
+
+export interface DirectoryHandleLike {
+  getDirectoryHandle: (
+    name: string,
+    options?: { create?: boolean }
+  ) => Promise<DirectoryHandleLike>;
+  getFileHandle: (
+    name: string,
+    options?: { create?: boolean }
+  ) => Promise<{ createWritable: () => Promise<DirectoryWritableLike> }>;
+}
+
+export async function saveBundleToDirectory(
+  items: ClipboardBundleItem[],
+  rootHandle: DirectoryHandleLike,
+  onProgress?: (completed: number, total: number) => void,
+  fetchFn: typeof fetch = fetch
+): Promise<void> {
+  const total = items.length;
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (!item.downloadUrl) {
+      throw new Error(`Missing download link for "${item.relativePath}".`);
+    }
+
+    const response = await fetchFn(item.downloadUrl);
+    if (!response.ok) {
+      throw new Error(
+        `Failed to download "${item.relativePath}" (${response.status}).`
+      );
+    }
+
+    const buffer = await response.arrayBuffer();
+    const cleanPath = sanitizeClientRelativePath(item.relativePath || item.fileName);
+    const parts = cleanPath.split("/");
+    const fileName = parts.pop() || item.fileName || "file";
+
+    let dir = rootHandle;
+    for (const segment of parts) {
+      dir = await dir.getDirectoryHandle(segment, { create: true });
+    }
+
+    const fileHandle = await dir.getFileHandle(fileName, { create: true });
+    const writable = await fileHandle.createWritable();
+    try {
+      await writable.write(new Uint8Array(buffer));
+    } finally {
+      await writable.close();
+    }
+
+    onProgress?.(i + 1, total);
+  }
 }

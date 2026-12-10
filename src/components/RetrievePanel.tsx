@@ -14,10 +14,17 @@ import {
   CopyIcon,
   DownloadIcon,
   FileIcon,
+  FolderIcon,
   QrCodeIcon,
 } from "@/components/Icons";
 import { QrScannerModal } from "@/components/QrScannerModal";
-import { createZipFromBundleItems } from "@/lib/bundle-client";
+import {
+  buildFolderTree,
+  createZipFromBundleItems,
+  saveBundleToDirectory,
+  type DirectoryHandleLike,
+  type FolderTreeNode,
+} from "@/lib/bundle-client";
 import { formatBytes, formatCountdown } from "@/lib/clipboard-store";
 import type { ClipboardBundleItem, ClipboardEntry } from "@/types/clipboard";
 
@@ -49,10 +56,16 @@ export function RetrievePanel({
   const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(
     null
   );
+  const [saveProgress, setSaveProgress] = useState<{ done: number; total: number } | null>(
+    null
+  );
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [zipError, setZipError] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<ClipboardBundleItem | null>(null);
   const digitRefs = useRef<Array<HTMLInputElement | null>>([]);
   const isLoading = retrieveStatus.kind === "loading";
+  const supportsDirectorySave =
+    typeof window !== "undefined" && "showDirectoryPicker" in window;
 
   const handleDigitChange = (index: number, raw: string) => {
     const cleaned = raw.replace(/\D/g, "");
@@ -118,6 +131,7 @@ export function RetrievePanel({
 
   const handleDownloadZip = async (code: string, items: ClipboardBundleItem[]) => {
     setZipError(null);
+    setSavedNotice(null);
     setZipProgress({ done: 0, total: items.length });
     try {
       const zipBytes = await createZipFromBundleItems(items, (done, total) => {
@@ -144,6 +158,98 @@ export function RetrievePanel({
       setZipProgress(null);
     }
   };
+
+  const handleSaveFolder = async (items: ClipboardBundleItem[]) => {
+    setZipError(null);
+    setSavedNotice(null);
+    type WindowWithPicker = Window & {
+      showDirectoryPicker?: (opts?: { mode?: string }) => Promise<DirectoryHandleLike>;
+    };
+    const picker =
+      typeof window !== "undefined"
+        ? (window as WindowWithPicker).showDirectoryPicker
+        : undefined;
+
+    if (typeof picker !== "function") {
+      setZipError("Direct folder saving is not supported in this browser. Use Download ZIP.");
+      return;
+    }
+
+    try {
+      const dirHandle = await picker({ mode: "readwrite" });
+      setSaveProgress({ done: 0, total: items.length });
+      await saveBundleToDirectory(items, dirHandle, (done, total) => {
+        setSaveProgress({ done, total });
+      });
+      setSavedNotice(`Saved ${items.length} ${items.length === 1 ? "file" : "files"} to folder.`);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return;
+      }
+      setZipError(
+        err instanceof Error
+          ? err.message
+          : "Could not save folder. Try Download ZIP instead."
+      );
+    } finally {
+      setSaveProgress(null);
+    }
+  };
+
+  const renderFolderTree = (node: FolderTreeNode, depth = 0) => (
+    <div key={node.path || "root"} className={depth > 0 ? "border-l border-[#E2E6EE] pl-3 dark:border-neutral-800" : ""}>
+      {node.folders.map((folder) => (
+        <div key={folder.path} className="space-y-1 py-1">
+          <div className="flex items-center gap-2 px-2 py-1 text-xs font-semibold text-[#0B162C] dark:text-neutral-100">
+            <FolderIcon className="h-3.5 w-3.5 shrink-0 text-[#5B6475] dark:text-neutral-400" />
+            <span className="truncate font-mono text-[11px]">{folder.name}/</span>
+          </div>
+          {renderFolderTree(folder, depth + 1)}
+        </div>
+      ))}
+
+      {node.files.map((item) => (
+        <div
+          key={item.id}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-2 py-2 text-xs hover:bg-[#F7F8FA] dark:hover:bg-neutral-900/60"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <FileIcon className="h-4 w-4 shrink-0 text-[#5B6475] dark:text-neutral-400" />
+            <div className="min-w-0">
+              <p className="truncate font-mono text-[11px] font-medium text-[#0B162C] dark:text-neutral-100">
+                {item.fileName}
+              </p>
+              <p className="font-mono text-[10px] text-[#5B6475] dark:text-neutral-400">
+                {formatBytes(item.fileSize)} · {item.mimeType}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {item.previewUrl ? (
+              <button
+                type="button"
+                onClick={() => setPreviewItem(item)}
+                className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+              >
+                Preview
+              </button>
+            ) : null}
+            {item.downloadUrl ? (
+              <a
+                href={item.downloadUrl}
+                download={item.fileName}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0B162C] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
+              >
+                <DownloadIcon className="h-3 w-3" />
+                <span>Download</span>
+              </a>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
   const renderPreview = (entry: Pick<ClipboardEntry, "previewUrl" | "mimeType" | "fileName">) => {
     if (!entry.previewUrl || !entry.mimeType) return null;
@@ -391,25 +497,50 @@ export function RetrievePanel({
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={zipProgress !== null}
-                    onClick={() =>
-                      void handleDownloadZip(
-                        retrieveStatus.entry.code,
-                        retrieveStatus.entry.items ?? []
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B162C] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
-                  >
-                    <DownloadIcon className="h-3.5 w-3.5" />
-                    <span>
-                      {zipProgress
-                        ? `Zipping (${zipProgress.done}/${zipProgress.total})...`
-                        : "Download all as ZIP"}
-                    </span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {supportsDirectorySave ? (
+                      <button
+                        type="button"
+                        disabled={zipProgress !== null || saveProgress !== null}
+                        onClick={() =>
+                          void handleSaveFolder(retrieveStatus.entry.items ?? [])
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B162C] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
+                      >
+                        <DownloadIcon className="h-3.5 w-3.5" />
+                        <span>
+                          {saveProgress
+                            ? `Saving (${saveProgress.done}/${saveProgress.total})...`
+                            : "Save folder"}
+                        </span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={zipProgress !== null || saveProgress !== null}
+                      onClick={() =>
+                        void handleDownloadZip(
+                          retrieveStatus.entry.code,
+                          retrieveStatus.entry.items ?? []
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E6EE] bg-white px-3.5 py-2 text-xs font-semibold text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] disabled:cursor-not-allowed disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      <DownloadIcon className="h-3.5 w-3.5" />
+                      <span>
+                        {zipProgress
+                          ? `Zipping (${zipProgress.done}/${zipProgress.total})...`
+                          : "Download ZIP"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
+
+                {savedNotice ? (
+                  <p className="text-xs font-medium text-[#0B162C] dark:text-neutral-200">
+                    {savedNotice}
+                  </p>
+                ) : null}
 
                 {zipError ? (
                   <p role="alert" className="text-xs font-medium text-[#B42318]">
@@ -435,48 +566,9 @@ export function RetrievePanel({
                   </div>
                 ) : null}
 
-                <ul className="max-h-72 divide-y divide-[#E2E6EE] overflow-y-auto rounded-xl border border-[#E2E6EE] dark:divide-neutral-800 dark:border-neutral-800">
-                  {retrieveStatus.entry.items.map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-3 bg-white px-4 py-2.5 text-xs dark:bg-neutral-950"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <FileIcon className="h-4 w-4 shrink-0 text-[#5B6475] dark:text-neutral-400" />
-                        <div className="min-w-0">
-                          <p className="truncate font-mono text-[11px] font-medium text-[#0B162C] dark:text-neutral-100">
-                            {item.relativePath}
-                          </p>
-                          <p className="font-mono text-[10px] text-[#5B6475] dark:text-neutral-400">
-                            {formatBytes(item.fileSize)} · {item.mimeType}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2">
-                        {item.previewUrl ? (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewItem(item)}
-                            className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
-                          >
-                            Preview
-                          </button>
-                        ) : null}
-                        {item.downloadUrl ? (
-                          <a
-                            href={item.downloadUrl}
-                            download={item.fileName}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#0B162C] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
-                          >
-                            <DownloadIcon className="h-3 w-3" />
-                            <span>Download</span>
-                          </a>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <div className="max-h-72 overflow-y-auto rounded-xl border border-[#E2E6EE] bg-white p-2 dark:border-neutral-800 dark:bg-neutral-950">
+                  {renderFolderTree(buildFolderTree(retrieveStatus.entry.items))}
+                </div>
               </div>
             ) : null}
           </div>
