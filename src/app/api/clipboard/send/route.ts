@@ -272,7 +272,7 @@ export async function POST(request: Request) {
 
     const verifiedItems: BundleManifestItem[] = [];
     let totalSize = 0;
-    const batchSize = 8;
+    const batchSize = 20;
 
     for (let i = 0; i < parsedInputs.length; i += batchSize) {
       const slice = parsedInputs.slice(i, i + batchSize);

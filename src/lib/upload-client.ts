@@ -39,6 +39,52 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
   return fallback;
 }
 
+async function uploadSignedWithProgress(params: {
+  uploadUrl: string;
+  file: File;
+  mimeType: string;
+  onProgress: (percent: number) => void;
+}): Promise<void> {
+  if (typeof XMLHttpRequest === "undefined") {
+    const putRes = await fetch(params.uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": params.mimeType },
+      body: params.file,
+    });
+    if (!putRes.ok) {
+      throw new Error(`Storage upload failed (${putRes.status}).`);
+    }
+    params.onProgress(95);
+    return;
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", params.uploadUrl);
+    xhr.setRequestHeader("Content-Type", params.mimeType);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        const pct = Math.min(95, Math.max(5, Math.round((event.loaded / event.total) * 95)));
+        params.onProgress(pct);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        params.onProgress(95);
+        resolve();
+      } else {
+        reject(new Error(`Storage upload failed (${xhr.status}).`));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Network error during storage upload."));
+    xhr.onabort = () => reject(new Error("Upload was aborted."));
+    xhr.send(params.file);
+  });
+}
+
 async function uploadResumableChunks(params: {
   file: File;
   uploadId: string;
@@ -124,17 +170,12 @@ export async function uploadClipboardFile(
   const initData = (await initRes.json()) as UploadInitResponse;
 
   if (initData.mode === "signed") {
-    const putRes = await fetch(initData.uploadUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Type": initData.mimeType,
-      },
-      body: file,
+    await uploadSignedWithProgress({
+      uploadUrl: initData.uploadUrl,
+      file,
+      mimeType: initData.mimeType,
+      onProgress,
     });
-    if (!putRes.ok) {
-      throw new Error(`Storage upload failed (${putRes.status}).`);
-    }
-    onProgress(92);
   } else {
     await uploadResumableChunks({
       file,
@@ -265,7 +306,7 @@ export async function uploadClipboardBundle(params: {
 
     let nextIndex = 0;
     let firstError: string | null = null;
-    const concurrency = Math.min(3, pending.length);
+    const concurrency = Math.min(8, pending.length);
 
     const worker = async () => {
       while (nextIndex < pending.length) {
@@ -287,14 +328,16 @@ export async function uploadClipboardBundle(params: {
 
         try {
           if (target.mode === "signed") {
-            const putRes = await fetch(target.uploadUrl, {
-              method: "PUT",
-              headers: { "Content-Type": target.mimeType },
-              body: item.file,
+            await uploadSignedWithProgress({
+              uploadUrl: target.uploadUrl,
+              file: item.file,
+              mimeType: target.mimeType,
+              onProgress: (pct) => {
+                progressMap.set(item.id, pct);
+                onFileUpdate(item.id, { progress: pct });
+                emitOverall();
+              },
             });
-            if (!putRes.ok) {
-              throw new Error(`Storage upload failed (${putRes.status}).`);
-            }
           } else {
             await uploadResumableChunks({
               file: item.file,

@@ -16,8 +16,8 @@ import {
   createTusUploadSession,
 } from "@/lib/server/supabase-rest";
 
-const RESUMABLE_THRESHOLD_BYTES = 4 * 1024 * 1024; // 4 MB
-const RESUMABLE_CHUNK_BYTES = 3 * 1024 * 1024; // 3 MB
+const RESUMABLE_THRESHOLD_BYTES = 20 * 1024 * 1024; // 20 MB (signed PUT goes direct to Supabase)
+const RESUMABLE_CHUNK_BYTES = 4 * 1024 * 1024; // 4 MB
 
 interface UploadTargetInput {
   clientId?: string;
@@ -200,7 +200,7 @@ export async function POST(request: Request) {
     }
 
     const results: PreparedUploadTarget[] = [];
-    const batchSize = 8;
+    const batchSize = 20;
     for (let i = 0; i < inputs.length; i += batchSize) {
       const slice = inputs.slice(i, i + batchSize);
       const prepared = await Promise.all(slice.map((item) => prepareUploadTarget(item)));
