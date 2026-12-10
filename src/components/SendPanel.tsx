@@ -1,6 +1,13 @@
 "use client";
 
-import { useRef, useState, type DragEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent as ReactClipboardEvent,
+  type DragEvent,
+} from "react";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -13,6 +20,7 @@ import {
 import { ShareQrCard } from "@/components/ShareQrCard";
 import {
   extractDroppedFiles,
+  extractPastedFiles,
   mergeQueuedFiles,
   sanitizeClientRelativePath,
   type QueuedBundleFile,
@@ -29,6 +37,32 @@ interface SendPanelProps {
   onSent: (entry: ClipboardEntry) => void;
   onReset: () => void;
   onTestRetrieve: (code: string) => void;
+}
+
+function Spinner({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={`upload-spinner ${className}`}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        className="opacity-25"
+      />
+      <path
+        d="M21 12a9 9 0 0 0-9-9"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
 const CONTENT_TYPES: ReadonlyArray<{
@@ -58,6 +92,8 @@ export function SendPanel({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const filesZoneRef = useRef<HTMLDivElement>(null);
+  const isFilesHoveredRef = useRef(false);
 
   const handlePasteFromClipboard = async () => {
     setPasteNotice(null);
@@ -78,15 +114,67 @@ export function SendPanel({
     }
   };
 
-  const appendSelectedFiles = (
-    incoming: Array<{ file: File; relativePath: string }>
+  const appendSelectedFiles = useCallback(
+    (incoming: Array<{ file: File; relativePath: string }>) => {
+      if (incoming.length === 0) return;
+      setQueuedFiles((prev) => {
+        const merged = mergeQueuedFiles(prev, incoming);
+        setSendError(merged.error);
+        return merged.files;
+      });
+    },
+    []
+  );
+
+  const handlePasteDataTransfer = useCallback(
+    async (dataTransfer: DataTransfer | null) => {
+      const pasted = await extractPastedFiles(dataTransfer);
+      if (pasted.length > 0) {
+        appendSelectedFiles(pasted);
+        return true;
+      }
+      return false;
+    },
+    [appendSelectedFiles]
+  );
+
+  useEffect(() => {
+    if (contentType !== "file" || sentEntry) return;
+
+    const onWindowPaste = (event: ClipboardEvent) => {
+      const target = event.target;
+      const isInsideZone =
+        isFilesHoveredRef.current ||
+        (filesZoneRef.current !== null &&
+          target instanceof Node &&
+          filesZoneRef.current.contains(target));
+
+      if (!isInsideZone) return;
+
+      const hasClipboardFiles =
+        (event.clipboardData?.files?.length ?? 0) > 0 ||
+        Array.from(event.clipboardData?.items ?? []).some(
+          (item) => item.kind === "file"
+        );
+      if (!hasClipboardFiles) return;
+
+      event.preventDefault();
+      void handlePasteDataTransfer(event.clipboardData);
+    };
+
+    window.addEventListener("paste", onWindowPaste);
+    return () => window.removeEventListener("paste", onWindowPaste);
+  }, [contentType, sentEntry, handlePasteDataTransfer]);
+
+  const handleFilesZonePaste = async (
+    event: ReactClipboardEvent<HTMLDivElement>
   ) => {
-    if (incoming.length === 0) return;
-    setQueuedFiles((prev) => {
-      const merged = mergeQueuedFiles(prev, incoming);
-      setSendError(merged.error);
-      return merged.files;
-    });
+    const pasted = await extractPastedFiles(event.clipboardData);
+    if (pasted.length > 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      appendSelectedFiles(pasted);
+    }
   };
 
   const handleFileInputSelection = (fileList: FileList | null) => {
@@ -240,6 +328,7 @@ export function SendPanel({
   };
 
   const totalQueuedBytes = queuedFiles.reduce((sum, item) => sum + item.file.size, 0);
+  const uploadedCount = queuedFiles.filter((item) => item.status === "uploaded").length;
   const hasFailedFiles = queuedFiles.some((item) => item.status === "failed");
 
   if (sentEntry) {
@@ -400,14 +489,24 @@ export function SendPanel({
 
       {contentType === "file" ? (
         <div
+          ref={filesZoneRef}
+          tabIndex={0}
+          aria-label="Files drop and paste zone"
           data-cursor-clear="true"
+          onMouseEnter={() => {
+            isFilesHoveredRef.current = true;
+          }}
+          onMouseLeave={() => {
+            isFilesHoveredRef.current = false;
+          }}
+          onPaste={(e) => void handleFilesZonePaste(e)}
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragging(true);
           }}
           onDragLeave={() => setIsDragging(false)}
           onDrop={handleDrop}
-          className="relative z-20 space-y-3"
+          className="relative z-20 space-y-3 rounded-xl focus:outline-none"
         >
           <input
             ref={fileInputRef}
@@ -500,7 +599,7 @@ export function SendPanel({
 
                     <div className="flex shrink-0 items-center gap-2">
                       <span
-                        className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-medium ${
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] font-medium ${
                           item.status === "failed"
                             ? "bg-red-50 text-[#B42318] dark:bg-red-950/60 dark:text-red-300"
                             : item.status === "uploaded"
@@ -508,13 +607,18 @@ export function SendPanel({
                               : "bg-white text-[#5B6475] ring-1 ring-[#E2E6EE] dark:bg-neutral-900 dark:text-neutral-400 dark:ring-neutral-800"
                         }`}
                       >
-                        {item.status === "uploading"
-                          ? `${item.progress}%`
-                          : item.status === "uploaded"
-                            ? "Uploaded"
-                            : item.status === "failed"
-                              ? "Failed"
-                              : "Queued"}
+                        {item.status === "uploading" ? (
+                          <>
+                            <Spinner className="h-2.5 w-2.5" />
+                            <span>{item.progress}%</span>
+                          </>
+                        ) : item.status === "uploaded" ? (
+                          "Uploaded"
+                        ) : item.status === "failed" ? (
+                          "Failed"
+                        ) : (
+                          "Queued"
+                        )}
                       </span>
                       {!isSending ? (
                         <button
@@ -545,7 +649,7 @@ export function SendPanel({
             >
               <UploadCloudIcon className="h-8 w-8 text-[#0B162C] dark:text-neutral-100" />
               <p className="mt-3 text-sm font-medium text-[#0B162C] dark:text-neutral-100">
-                Drop images, files, or folders
+                Drop or paste files &amp; folders
               </p>
               <p className="mt-1 text-xs text-[#5B6475] dark:text-neutral-400">
                 50 MB/file · 250 MB max
@@ -572,15 +676,34 @@ export function SendPanel({
       ) : null}
 
       {uploadProgress !== null ? (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs text-[#5B6475]">
-            <span>Uploading</span>
-            <span className="font-mono">{uploadProgress}%</span>
+        <div
+          role="status"
+          aria-live="polite"
+          className="space-y-2 rounded-xl border border-[#E2E6EE] bg-[#F7F8FA] p-3.5 dark:border-neutral-800 dark:bg-neutral-900"
+        >
+          <div className="flex items-center justify-between text-xs text-[#0B162C] dark:text-neutral-100">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Spinner className="h-3.5 w-3.5" />
+              <span>
+                {uploadProgress === 0
+                  ? "Preparing..."
+                  : uploadProgress >= 95
+                    ? "Finalizing..."
+                    : queuedFiles.length > 1
+                      ? `${uploadedCount}/${queuedFiles.length} uploaded`
+                      : "Uploading..."}
+              </span>
+            </span>
+            <span className="font-mono text-[#5B6475] dark:text-neutral-400">
+              {uploadProgress}%
+            </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EEF1F6]">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E6EE] dark:bg-neutral-800">
             <div
-              className="h-full bg-[#0B162C] transition-[width] duration-150"
-              style={{ width: `${uploadProgress}%` }}
+              className={`h-full rounded-full bg-[#0B162C] transition-[width] duration-200 dark:bg-neutral-100 ${
+                uploadProgress === 0 || uploadProgress >= 95 ? "animate-pulse" : ""
+              }`}
+              style={{ width: `${Math.max(8, uploadProgress)}%` }}
             />
           </div>
         </div>
@@ -602,14 +725,19 @@ export function SendPanel({
           disabled={isSending}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
         >
-          <span>
-            {isSending
-              ? "Uploading..."
-              : contentType === "file" && hasFailedFiles
-                ? "Retry failed"
-                : "Send"}
-          </span>
-          <ArrowRightIcon className="h-4 w-4" />
+          {isSending ? (
+            <>
+              <Spinner className="h-4 w-4" />
+              <span>Uploading...</span>
+            </>
+          ) : (
+            <>
+              <span>
+                {contentType === "file" && hasFailedFiles ? "Retry" : "Send"}
+              </span>
+              <ArrowRightIcon className="h-4 w-4" />
+            </>
+          )}
         </button>
       </div>
     </div>

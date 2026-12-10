@@ -163,6 +163,16 @@ body {
   animation: panel-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes upload-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.upload-spinner {
+  animation: upload-spin 750ms linear infinite;
+}
+
 /* ReactBits-style 360-degree StickerPeel physics with glossy reflection */
 .sticker-peel-container {
   --peelback: 0%;
@@ -242,6 +252,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .upload-spinner {
+    animation: none;
+  }
+
   .sticker-peel-container:hover,
   .sticker-peel-container[data-peeling="true"] {
     --peelback: 0%;
