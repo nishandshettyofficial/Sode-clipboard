@@ -55,13 +55,13 @@ export function EyesFollowCursor() {
       {[0, 1].map((eye) => (
         <span
           key={eye}
-          className="flex h-6 w-5 items-center justify-center rounded-full border-2 border-[#0B162C] bg-[#FFFDF7] shadow-[2px_2px_0_#0B162C] dark:border-neutral-200 dark:bg-neutral-950 dark:shadow-[2px_2px_0_#A3A3A3]"
+          className="flex h-6 w-5 items-center justify-center rounded-full border-2 border-[#0B162C] bg-[#FFFDF7] shadow-[2px_2px_0_#0B162C] dark:border-neutral-700 dark:bg-neutral-100 dark:shadow-[2px_2px_0_#262626]"
         >
           <span
             style={pupilStyle}
-            className="relative flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#0B162C] transition-transform duration-75 ease-out dark:bg-neutral-100"
+            className="relative flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#0B162C] transition-transform duration-75 ease-out dark:bg-neutral-950"
           >
-            <span className="absolute top-0.5 right-0.5 h-0.5 w-0.5 rounded-full bg-white dark:bg-black" />
+            <span className="absolute top-0.5 right-0.5 h-0.5 w-0.5 rounded-full bg-white" />
           </span>
         </span>
       ))}
