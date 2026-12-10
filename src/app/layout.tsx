@@ -14,9 +14,33 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.sitenet.in"),
+  applicationName: "Clipzo",
   title: "Clipzo — Your clipboard, across devices",
   description:
-    "Transfer text, images, and files between devices in seconds using a six-digit retrieval code. No sign-up required.",
+    "Transfer text, images, files, and folders between devices in seconds using a six-digit retrieval code. No sign-up required.",
+  openGraph: {
+    type: "website",
+    url: "https://www.sitenet.in",
+    siteName: "Clipzo",
+    title: "Clipzo — Your clipboard, across devices",
+    description:
+      "Transfer text, images, files, and folders between devices in seconds using a six-digit retrieval code.",
+  },
+  twitter: {
+    card: "summary",
+    title: "Clipzo — Your clipboard, across devices",
+    description:
+      "Transfer text, images, files, and folders between devices in seconds using a six-digit retrieval code.",
+  },
+};
+
+const websiteJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "Clipzo",
+  alternateName: "sitenet.in",
+  url: "https://www.sitenet.in",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -27,6 +51,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased scroll-smooth`}
     >
       <body className="min-h-full flex flex-col bg-[#F7F8FA] text-[#0B162C] dark:bg-black dark:text-neutral-100 font-sans selection:bg-[#0B162C] selection:text-white dark:selection:bg-neutral-200 dark:selection:text-black">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+        />
         {children}
         <Analytics />
       </body>
