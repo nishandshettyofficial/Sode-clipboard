@@ -57,6 +57,7 @@ export function SendPanel({
   const [copiedCode, setCopiedCode] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const handlePasteFromClipboard = async () => {
     setPasteNotice(null);
@@ -418,6 +419,22 @@ export function SendPanel({
               e.target.value = "";
             }}
           />
+          <input
+            ref={(node) => {
+              folderInputRef.current = node;
+              if (node) {
+                node.setAttribute("webkitdirectory", "");
+                node.setAttribute("directory", "");
+              }
+            }}
+            type="file"
+            multiple
+            className="sr-only"
+            onChange={(e) => {
+              handleFileInputSelection(e.target.files);
+              e.target.value = "";
+            }}
+          />
 
           {queuedFiles.length > 0 ? (
             <div className="overflow-hidden rounded-xl border border-[#E2E6EE] bg-[#F7F8FA] dark:border-neutral-800 dark:bg-black">
@@ -431,14 +448,22 @@ export function SendPanel({
                     {formatBytes(totalQueuedBytes)}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={isSending}
                     onClick={() => fileInputRef.current?.click()}
                     className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] disabled:opacity-40 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
                   >
-                    + Add
+                    + Files
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSending}
+                    onClick={() => folderInputRef.current?.click()}
+                    className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] disabled:opacity-40 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+                  >
+                    + Folder
                   </button>
                   <button
                     type="button"
@@ -525,13 +550,22 @@ export function SendPanel({
               <p className="mt-1 text-xs text-[#5B6475] dark:text-neutral-400">
                 50 MB/file · 250 MB max
               </p>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="mt-4 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7] dark:bg-neutral-900 dark:text-neutral-100 dark:ring-neutral-800 dark:hover:bg-neutral-800"
-              >
-                Browse
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7] dark:bg-neutral-900 dark:text-neutral-100 dark:ring-neutral-800 dark:hover:bg-neutral-800"
+                >
+                  Files
+                </button>
+                <button
+                  type="button"
+                  onClick={() => folderInputRef.current?.click()}
+                  className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7] dark:bg-neutral-900 dark:text-neutral-100 dark:ring-neutral-800 dark:hover:bg-neutral-800"
+                >
+                  Folder
+                </button>
+              </div>
             </div>
           )}
         </div>
