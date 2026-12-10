@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   ArrowRightIcon,
@@ -8,7 +7,6 @@ import {
   ClockIcon,
   CopyIcon,
   FileIcon,
-  ImageIcon,
   TextIcon,
   UploadCloudIcon,
 } from "@/components/Icons";
@@ -19,14 +17,11 @@ import {
   sanitizeClientRelativePath,
   type QueuedBundleFile,
 } from "@/lib/bundle-client";
-import { formatBytes, formatCountdown, readFileAsDataUrl } from "@/lib/clipboard-store";
+import { formatBytes, formatCountdown } from "@/lib/clipboard-store";
 import { uploadClipboardBundle, uploadClipboardFile } from "@/lib/upload-client";
-import {
-  MAX_FILE_SIZE_BYTES,
-  type ClipboardEntry,
-} from "@/types/clipboard";
+import type { ClipboardEntry } from "@/types/clipboard";
 
-type SendTabType = "text" | "image" | "file";
+type SendTabType = "text" | "file";
 
 interface SendPanelProps {
   now: number;
@@ -41,7 +36,6 @@ const CONTENT_TYPES: ReadonlyArray<{
   label: string;
 }> = [
   { id: "text", label: "Text" },
-  { id: "image", label: "Image" },
   { id: "file", label: "Files" },
 ];
 
@@ -55,10 +49,6 @@ export function SendPanel({
   const [contentType, setContentType] = useState<SendTabType>("text");
   const [textValue, setTextValue] = useState("");
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
-  const [selectedImage, setSelectedImage] = useState<{
-    file: File;
-    previewUrl: string | null;
-  } | null>(null);
   const [queuedFiles, setQueuedFiles] = useState<QueuedBundleFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -69,7 +59,6 @@ export function SendPanel({
     null
   );
 
-  const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const uploadMenuRef = useRef<HTMLDivElement>(null);
@@ -117,23 +106,6 @@ export function SendPanel({
     }
   };
 
-  const handleImageFile = async (file: File | undefined) => {
-    if (!file) return;
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      setSendError("Image exceeds the 50 MB maximum limit.");
-      return;
-    }
-    setSendError(null);
-    const isPreviewable = [
-      "image/png",
-      "image/jpeg",
-      "image/gif",
-      "image/webp",
-    ].includes(file.type.toLowerCase());
-    const previewUrl = isPreviewable ? await readFileAsDataUrl(file) : null;
-    setSelectedImage({ file, previewUrl });
-  };
-
   const appendSelectedFiles = (
     incoming: Array<{ file: File; relativePath: string }>
   ) => {
@@ -157,11 +129,6 @@ export function SendPanel({
   const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragging(false);
-    if (contentType === "image") {
-      const dropped = event.dataTransfer.files?.[0];
-      await handleImageFile(dropped);
-      return;
-    }
     if (contentType === "file") {
       const droppedItems = await extractDroppedFiles(event.dataTransfer);
       appendSelectedFiles(droppedItems);
@@ -223,31 +190,6 @@ export function SendPanel({
         setSendError("Network error while sending. Please try again.");
       } finally {
         setIsSending(false);
-      }
-      return;
-    }
-
-    if (contentType === "image") {
-      const activeFile = selectedImage?.file;
-      if (!activeFile) {
-        setSendError("Choose or drop an image first.");
-        return;
-      }
-
-      setIsSending(true);
-      setUploadProgress(0);
-      try {
-        const entry = await uploadClipboardFile(activeFile, (pct) => {
-          setUploadProgress(pct);
-        });
-        onSent(entry);
-      } catch (err) {
-        setSendError(
-          err instanceof Error ? err.message : "Upload failed. Please try again."
-        );
-      } finally {
-        setIsSending(false);
-        setUploadProgress(null);
       }
       return;
     }
@@ -317,7 +259,6 @@ export function SendPanel({
 
   const handleReset = () => {
     setTextValue("");
-    setSelectedImage(null);
     setQueuedFiles([]);
     setUploadProgress(null);
     setSendError(null);
@@ -430,8 +371,6 @@ export function SendPanel({
             >
               {type.id === "text" ? (
                 <TextIcon className="h-4 w-4" />
-              ) : type.id === "image" ? (
-                <ImageIcon className="h-4 w-4" />
               ) : (
                 <FileIcon className="h-4 w-4" />
               )}
@@ -484,78 +423,6 @@ export function SendPanel({
           {pasteNotice ? (
             <p className="text-xs text-[#5B6475] dark:text-neutral-400">{pasteNotice}</p>
           ) : null}
-        </div>
-      ) : null}
-
-      {contentType === "image" ? (
-        <div data-cursor-clear="true" className="relative z-20">
-          <input
-            ref={imageInputRef}
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            onChange={(e) => void handleImageFile(e.target.files?.[0])}
-          />
-          {selectedImage ? (
-            <div className="overflow-hidden rounded-xl bg-[#F7F8FA]">
-              {selectedImage.previewUrl ? (
-                <div className="flex max-h-72 w-full items-center justify-center p-4">
-                  <Image
-                    src={selectedImage.previewUrl}
-                    alt={selectedImage.file.name}
-                    width={800}
-                    height={500}
-                    unoptimized
-                    className="max-h-64 w-auto rounded-lg object-contain"
-                  />
-                </div>
-              ) : null}
-              <div className="flex items-center justify-between gap-3 border-t border-[#E2E6EE] px-4 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-[#0B162C]">
-                    {selectedImage.file.name}
-                  </p>
-                  <p className="font-mono text-xs text-[#5B6475]">
-                    {formatBytes(selectedImage.file.size)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedImage(null)}
-                  disabled={isSending}
-                  className="rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7]"
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={handleDrop}
-              className={`flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center transition-colors duration-150 ${
-                isDragging
-                  ? "border-[#0B162C] bg-[#F0F4FA]"
-                  : "border-[#CBD3E1] bg-[#FAFBFD]"
-              }`}
-            >
-              <UploadCloudIcon className="h-8 w-8 text-[#0B162C]" />
-              <p className="mt-3 text-sm font-medium text-[#0B162C]">
-                Drop image
-              </p>
-              <button
-                type="button"
-                onClick={() => imageInputRef.current?.click()}
-                className="mt-3 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-[#0B162C] ring-1 ring-[#E2E6EE] transition-colors duration-150 hover:bg-[#F1F3F7]"
-              >
-                Browse
-              </button>
-            </div>
-          )}
         </div>
       ) : null}
 
@@ -736,7 +603,7 @@ export function SendPanel({
             >
               <UploadCloudIcon className="h-8 w-8 text-[#0B162C] dark:text-neutral-100" />
               <p className="mt-3 text-sm font-medium text-[#0B162C] dark:text-neutral-100">
-                Drop files or folders
+                Drop images, files, or folders
               </p>
               <p className="mt-1 text-xs text-[#5B6475] dark:text-neutral-400">
                 50 MB/file · 250 MB max
