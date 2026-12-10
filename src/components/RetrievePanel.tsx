@@ -41,6 +41,7 @@ interface RetrievePanelProps {
   retrieveStatus: RetrieveStatus;
   onRetrieveCode: (code: string) => Promise<void>;
   onReset: () => void;
+  onCopiedText?: (text: string) => void;
 }
 
 export function RetrievePanel({
@@ -50,6 +51,7 @@ export function RetrievePanel({
   retrieveStatus,
   onRetrieveCode,
   onReset,
+  onCopiedText,
 }: RetrievePanelProps) {
   const [copiedRetrievedText, setCopiedRetrievedText] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -122,6 +124,7 @@ export function RetrievePanel({
   const handleCopyRetrievedText = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
+      onCopiedText?.(text);
       setCopiedRetrievedText(true);
       window.setTimeout(() => setCopiedRetrievedText(false), 1800);
     } catch {

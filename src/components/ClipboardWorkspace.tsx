@@ -2,13 +2,24 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { EyesFollowCursor } from "@/components/EyesFollowCursor";
+import { HistoryPanel } from "@/components/HistoryPanel";
 import { ClockIcon } from "@/components/Icons";
 import { RetrievePanel, type RetrieveStatus } from "@/components/RetrievePanel";
 import { SendPanel } from "@/components/SendPanel";
+import {
+  addHistoryItem,
+  clearHistoryItems,
+  deleteHistoryItem,
+  getHistoryTtlSetting,
+  readHistoryItems,
+  setHistoryTtlSetting,
+  type ClipboardHistoryItem,
+  type HistoryTtlOption,
+} from "@/lib/history-store";
 import { extractCodeFromQrPayload } from "@/lib/qr";
 import { CLIPBOARD_TTL_SECONDS, type ClipboardEntry } from "@/types/clipboard";
 
-type WorkspaceTab = "send" | "retrieve";
+type WorkspaceTab = "send" | "retrieve" | "history";
 
 export function ClipboardWorkspace() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("send");
@@ -18,6 +29,8 @@ export function ClipboardWorkspace() {
     kind: "idle",
   });
   const [now, setNow] = useState(0);
+  const [historyItems, setHistoryItems] = useState<ClipboardHistoryItem[]>([]);
+  const [historyTtl, setHistoryTtl] = useState<HistoryTtlOption>("3600");
 
   const retrieveByCode = useCallback(async (rawCode: string) => {
     const code = rawCode.trim();
@@ -158,15 +171,31 @@ export function ClipboardWorkspace() {
     return () => window.clearTimeout(timer);
   }, [retrieveByCode]);
 
+  // Hydrate private browser history on mount without SSR mismatch.
   useEffect(() => {
-    if (!sentEntry && retrieveStatus.kind !== "success") return;
+    const timer = window.setTimeout(() => {
+      setHistoryTtl(getHistoryTtlSetting());
+      setHistoryItems(readHistoryItems());
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!sentEntry && retrieveStatus.kind !== "success" && activeTab !== "history") {
+      return;
+    }
     const immediate = window.setTimeout(() => setNow(Date.now()), 0);
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      setNow(Date.now());
+      if (activeTab === "history") {
+        setHistoryItems(readHistoryItems());
+      }
+    }, 1000);
     return () => {
       window.clearTimeout(immediate);
       window.clearInterval(timer);
     };
-  }, [sentEntry, retrieveStatus.kind]);
+  }, [sentEntry, retrieveStatus.kind, activeTab]);
 
   return (
     <section aria-label="Clipboard workspace" className="mx-auto w-full max-w-3xl">
@@ -207,6 +236,22 @@ export function ClipboardWorkspace() {
             >
               Retrieve
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "history"}
+              onClick={() => {
+                setHistoryItems(readHistoryItems());
+                setActiveTab("history");
+              }}
+              className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors duration-150 ${
+                activeTab === "history"
+                  ? "bg-[#0B162C] text-white shadow-xs dark:bg-neutral-100 dark:text-black"
+                  : "text-[#5B6475] hover:text-[#0B162C] dark:text-neutral-400 dark:hover:text-neutral-100"
+              }`}
+            >
+              {historyItems.length > 0 ? `History (${historyItems.length})` : "History"}
+            </button>
           </div>
 
           <div className="hidden items-center gap-1.5 text-xs font-medium text-[#5B6475] dark:text-neutral-400 sm:flex">
@@ -219,7 +264,12 @@ export function ClipboardWorkspace() {
           <SendPanel
             now={now}
             sentEntry={sentEntry}
-            onSent={(entry) => setSentEntry(entry)}
+            onSent={(entry) => {
+              setSentEntry(entry);
+              if (entry.type === "text" && entry.text) {
+                setHistoryItems(addHistoryItem({ text: entry.text, source: "sent" }));
+              }
+            }}
             onReset={() => setSentEntry(null)}
             onTestRetrieve={(code) => {
               setDigits(code.split(""));
@@ -227,17 +277,32 @@ export function ClipboardWorkspace() {
               void retrieveByCode(code);
             }}
           />
-        ) : (
+        ) : activeTab === "retrieve" ? (
           <RetrievePanel
             now={now}
             digits={digits}
             onDigitsChange={setDigits}
             retrieveStatus={retrieveStatus}
             onRetrieveCode={retrieveByCode}
+            onCopiedText={(text) => {
+              setHistoryItems(addHistoryItem({ text, source: "copied" }));
+            }}
             onReset={() => {
               setDigits(["", "", "", "", "", ""]);
               setRetrieveStatus({ kind: "idle" });
             }}
+          />
+        ) : (
+          <HistoryPanel
+            now={now}
+            items={historyItems}
+            ttlOption={historyTtl}
+            onTtlChange={(nextTtl) => {
+              setHistoryTtl(nextTtl);
+              setHistoryItems(setHistoryTtlSetting(nextTtl));
+            }}
+            onDeleteItem={(id) => setHistoryItems(deleteHistoryItem(id))}
+            onClearAll={() => setHistoryItems(clearHistoryItems())}
           />
         )}
         </div>
