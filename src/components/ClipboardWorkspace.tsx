@@ -32,7 +32,7 @@ export function ClipboardWorkspace() {
   const [historyItems, setHistoryItems] = useState<ClipboardHistoryItem[]>([]);
   const [historyTtl, setHistoryTtl] = useState<HistoryTtlOption>("3600");
 
-  const retrieveByCode = useCallback(async (rawCode: string) => {
+  const retrieveByCode = useCallback(async (rawCode: string, password?: string) => {
     const code = rawCode.trim();
     if (!/^\d{6}$/.test(code)) {
       setRetrieveStatus({
@@ -48,7 +48,10 @@ export function ClipboardWorkspace() {
       const response = await fetch("/api/clipboard/retrieve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({
+          code,
+          password: password || undefined,
+        }),
       });
 
       const data: unknown = await response.json().catch(() => null);
@@ -60,6 +63,20 @@ export function ClipboardWorkspace() {
           typeof data.error === "string"
             ? data.error
             : "Unable to retrieve clip.";
+        if (
+          response.status === 401 &&
+          data &&
+          typeof data === "object" &&
+          "requiresPassword" in data &&
+          data.requiresPassword === true
+        ) {
+          setRetrieveStatus({
+            kind: "password_required",
+            code,
+            message,
+          });
+          return;
+        }
         setRetrieveStatus({ kind: "error", message });
         return;
       }
@@ -85,6 +102,7 @@ export function ClipboardWorkspace() {
             code,
             type: "text",
             text: payload.text,
+            passwordProtected: payload.passwordProtected === true,
             createdAt: payload.createdAt,
             expiresAt: payload.expiresAt,
           },
@@ -113,6 +131,7 @@ export function ClipboardWorkspace() {
             downloadUrl: payload.downloadUrl,
             previewUrl:
               typeof payload.previewUrl === "string" ? payload.previewUrl : null,
+            passwordProtected: payload.passwordProtected === true,
             createdAt: payload.createdAt,
             expiresAt: payload.expiresAt,
           },
@@ -138,6 +157,7 @@ export function ClipboardWorkspace() {
             totalSize:
               typeof payload.totalSize === "number" ? payload.totalSize : 0,
             items: payload.items,
+            passwordProtected: payload.passwordProtected === true,
             createdAt: payload.createdAt,
             expiresAt: payload.expiresAt,
           },

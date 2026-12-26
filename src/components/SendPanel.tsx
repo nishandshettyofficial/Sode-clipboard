@@ -27,7 +27,11 @@ import {
 } from "@/lib/bundle-client";
 import { formatBytes, formatCountdown } from "@/lib/clipboard-store";
 import { uploadClipboardBundle, uploadClipboardFile } from "@/lib/upload-client";
-import type { ClipboardEntry } from "@/types/clipboard";
+import {
+  MAX_CLIPBOARD_PASSWORD_LEN,
+  MIN_CLIPBOARD_PASSWORD_LEN,
+  type ClipboardEntry,
+} from "@/types/clipboard";
 
 type SendTabType = "text" | "file";
 
@@ -89,6 +93,9 @@ export function SendPanel({
   const [sendError, setSendError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [extendedMode, setExtendedMode] = useState(false);
+  const [customPassword, setCustomPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -199,6 +206,25 @@ export function SendPanel({
     setSendError(null);
     setPasteNotice(null);
 
+    const activePassword = extendedMode ? customPassword : "";
+    if (
+      activePassword.length > 0 &&
+      (activePassword.length < MIN_CLIPBOARD_PASSWORD_LEN ||
+        activePassword.length > MAX_CLIPBOARD_PASSWORD_LEN)
+    ) {
+      setSendError(
+        `Password must be ${MIN_CLIPBOARD_PASSWORD_LEN}–${MAX_CLIPBOARD_PASSWORD_LEN} characters.`
+      );
+      return;
+    }
+
+    const securityOptions = extendedMode
+      ? {
+          extendedExpiry: true,
+          password: activePassword || undefined,
+        }
+      : undefined;
+
     if (contentType === "text") {
       if (!textValue.trim()) {
         setSendError("Enter or paste text first.");
@@ -209,7 +235,12 @@ export function SendPanel({
         const response = await fetch("/api/clipboard/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "text", text: textValue }),
+          body: JSON.stringify({
+            type: "text",
+            text: textValue,
+            extendedExpiry: securityOptions?.extendedExpiry,
+            password: securityOptions?.password,
+          }),
         });
 
         const data: unknown = await response.json().catch(() => null);
@@ -243,6 +274,7 @@ export function SendPanel({
           code: data.code,
           type: "text",
           text: textValue,
+          passwordProtected: Boolean(activePassword),
           createdAt: data.createdAt,
           expiresAt: data.expiresAt,
         });
@@ -274,14 +306,18 @@ export function SendPanel({
             item.id === single.id ? { ...item, status: "uploading", progress: 5 } : item
           )
         );
-        const entry = await uploadClipboardFile(single.file, (pct) => {
-          setUploadProgress(pct);
-          setQueuedFiles((prev) =>
-            prev.map((item) =>
-              item.id === single.id ? { ...item, progress: pct } : item
-            )
-          );
-        });
+        const entry = await uploadClipboardFile(
+          single.file,
+          (pct) => {
+            setUploadProgress(pct);
+            setQueuedFiles((prev) =>
+              prev.map((item) =>
+                item.id === single.id ? { ...item, progress: pct } : item
+              )
+            );
+          },
+          securityOptions
+        );
         onSent(entry);
       } else {
         const entry = await uploadClipboardBundle({
@@ -294,6 +330,7 @@ export function SendPanel({
           onOverallProgress: (pct) => {
             setUploadProgress(pct);
           },
+          options: securityOptions,
         });
         onSent(entry);
       }
@@ -324,6 +361,9 @@ export function SendPanel({
     setSendError(null);
     setPasteNotice(null);
     setCopiedCode(false);
+    setExtendedMode(false);
+    setCustomPassword("");
+    setShowPassword(false);
     onReset();
   };
 
@@ -715,9 +755,59 @@ export function SendPanel({
         </p>
       ) : null}
 
+      <div
+        data-cursor-clear="true"
+        className="relative z-20 rounded-xl border border-[#E2E6EE] bg-[#FAFBFD] p-3 dark:border-neutral-800 dark:bg-black"
+      >
+        <label className="flex cursor-pointer items-center justify-between gap-3 text-xs font-medium text-[#0B162C] dark:text-neutral-100">
+          <span className="inline-flex items-center gap-2">
+            <ClockIcon className="h-3.5 w-3.5 text-[#5B6475] dark:text-neutral-400" />
+            <span>7h &amp; password</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={extendedMode}
+            onChange={(e) => {
+              setExtendedMode(e.target.checked);
+              setSendError(null);
+            }}
+            className="h-4 w-4 rounded border-[#CBD3E1] accent-[#0B162C] dark:accent-neutral-100"
+          />
+        </label>
+
+        {extendedMode ? (
+          <div className="mt-3 flex items-center gap-2 border-t border-[#E2E6EE] pt-3 dark:border-neutral-800">
+            <input
+              type={showPassword ? "text" : "password"}
+              value={customPassword}
+              onChange={(e) => {
+                setCustomPassword(e.target.value);
+                if (sendError) setSendError(null);
+              }}
+              aria-label="Custom password"
+              placeholder="Optional password (4+ chars)"
+              className="min-w-0 flex-1 rounded-lg border border-[#CBD3E1] bg-white px-3 py-1.5 text-xs text-[#0B162C] placeholder:text-[#8A94A6] focus:border-[#0B162C] focus:outline-none dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-300"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="shrink-0 rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1.5 text-xs font-medium text-[#5B6475] hover:bg-[#F1F3F7] hover:text-[#0B162C] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+        ) : null}
+      </div>
+
       <div className="flex flex-col-reverse items-stretch justify-between gap-3 border-t border-[#E2E6EE] pt-4 dark:border-neutral-800 sm:flex-row sm:items-center">
         <p className="text-xs text-[#5B6475] dark:text-neutral-400">
-          TTL <span className="font-medium text-[#0B162C] dark:text-neutral-100">1,000s</span>
+          TTL{" "}
+          <span className="font-medium text-[#0B162C] dark:text-neutral-100">
+            {extendedMode ? "7h" : "1,000s"}
+          </span>
+          {extendedMode && customPassword.length >= MIN_CLIPBOARD_PASSWORD_LEN
+            ? " · Locked"
+            : ""}
         </p>
         <button
           type="button"

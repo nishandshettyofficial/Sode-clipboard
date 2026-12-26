@@ -1,4 +1,11 @@
-import { createHmac, randomInt, randomUUID } from "node:crypto";
+import {
+  createHmac,
+  randomBytes,
+  randomInt,
+  randomUUID,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 
 export const MAX_CLIPBOARD_FILE_BYTES = 50 * 1024 * 1024; // 50 MB
 export const MAX_CLIPBOARD_TEXT_CHARS = 50_000;
@@ -6,7 +13,12 @@ export const MAX_BUNDLE_FILES = 100;
 export const MAX_BUNDLE_TOTAL_BYTES = 250 * 1024 * 1024; // 250 MB
 export const BUNDLE_MANIFEST_FILENAME = "__sode_bundle__.json";
 export const BUNDLE_MANIFEST_MIME = "application/vnd.sode-bundle+json";
+export const PROTECTED_ENVELOPE_FILENAME = "__sode_protected__.json";
+export const PROTECTED_ENVELOPE_MIME = "application/vnd.sode-protected+json";
+export const MIN_CLIPBOARD_PASSWORD_LEN = 4;
+export const MAX_CLIPBOARD_PASSWORD_LEN = 128;
 export const CLIPBOARD_TTL_SECONDS = 1000;
+export const CLIPBOARD_EXTENDED_TTL_SECONDS = 7 * 60 * 60; // 7 hours (25,200s)
 export const CLIPBOARD_BUCKET_NAME = "clipboard-files";
 
 export const NO_STORE_SECURITY_HEADERS: Record<string, string> = {
@@ -244,4 +256,71 @@ export function sanitizeRelativePath(rawPath: string): string {
 
   const joined = safeSegments.join("/");
   return joined.slice(0, 260) || "file";
+}
+
+export type ProtectedPayload =
+  | {
+      kind: "text";
+      text: string;
+    }
+  | {
+      kind: "file";
+      contentType: "image" | "file";
+      storagePath: string;
+      fileName: string;
+      fileSize: number;
+      mimeType: string;
+    }
+  | {
+      kind: "bundle";
+      manifest: BundleManifest;
+    };
+
+export interface ProtectedEnvelope {
+  version: 1;
+  passwordHash: string;
+  payload: ProtectedPayload;
+}
+
+export function isProtectedEnvelopeRow(row: {
+  original_filename?: string | null;
+  mime_type?: string | null;
+}): boolean {
+  return (
+    row.original_filename === PROTECTED_ENVELOPE_FILENAME &&
+    row.mime_type === PROTECTED_ENVELOPE_MIME
+  );
+}
+
+/**
+ * Hashes a user-supplied clipboard password with scrypt + random 16-byte salt.
+ */
+export function hashClipboardPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(password, salt, 32).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+/**
+ * Verifies a password against a stored scrypt hash in constant time.
+ */
+export function verifyClipboardPassword(
+  password: string,
+  storedHash: string
+): boolean {
+  const parts = storedHash.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") {
+    return false;
+  }
+  const salt = parts[1];
+  const expectedHex = parts[2];
+  if (!salt || !expectedHex || !/^[0-9a-f]{64}$/i.test(expectedHex)) {
+    return false;
+  }
+  const derived = scryptSync(password, salt, 32);
+  const expected = Buffer.from(expectedHex, "hex");
+  if (derived.length !== expected.length) {
+    return false;
+  }
+  return timingSafeEqual(derived, expected);
 }

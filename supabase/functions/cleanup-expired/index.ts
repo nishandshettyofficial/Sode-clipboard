@@ -14,6 +14,8 @@ interface ExpiredRow {
 const BUCKET_NAME = "clipboard-files";
 const BUNDLE_MANIFEST_FILENAME = "__sode_bundle__.json";
 const BUNDLE_MANIFEST_MIME = "application/vnd.sode-bundle+json";
+const PROTECTED_ENVELOPE_FILENAME = "__sode_protected__.json";
+const PROTECTED_ENVELOPE_MIME = "application/vnd.sode-protected+json";
 
 Deno.serve(async () => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -58,6 +60,57 @@ Deno.serve(async () => {
 
     if (row.content_type !== "text" && row.storage_path) {
       if (
+        row.original_filename === PROTECTED_ENVELOPE_FILENAME &&
+        row.mime_type === PROTECTED_ENVELOPE_MIME
+      ) {
+        const envRes = await fetch(
+          `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${row.storage_path}`,
+          {
+            method: "GET",
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+          }
+        );
+        if (envRes.ok) {
+          const envelope = (await envRes.json()) as {
+            payload?:
+              | { kind?: "text" }
+              | { kind?: "file"; storagePath?: string }
+              | { kind?: "bundle"; manifest?: { items?: Array<{ storagePath?: string }> } };
+          };
+          const paths: string[] = [];
+          if (envelope.payload?.kind === "file" && "storagePath" in envelope.payload && envelope.payload.storagePath) {
+            paths.push(envelope.payload.storagePath);
+          } else if (envelope.payload?.kind === "bundle" && "manifest" in envelope.payload) {
+            for (const item of envelope.payload.manifest?.items ?? []) {
+              if (item.storagePath) paths.push(item.storagePath);
+            }
+          }
+          let childFailed = false;
+          for (const childPath of paths) {
+            const childDel = await fetch(
+              `${supabaseUrl}/storage/v1/object/${BUCKET_NAME}/${childPath}`,
+              {
+                method: "DELETE",
+                headers: {
+                  apikey: serviceRoleKey,
+                  Authorization: `Bearer ${serviceRoleKey}`,
+                },
+              }
+            );
+            if (!childDel.ok && childDel.status !== 404) {
+              childFailed = true;
+              break;
+            }
+          }
+          if (childFailed) {
+            failed += 1;
+            continue;
+          }
+        }
+      } else if (
         row.original_filename === BUNDLE_MANIFEST_FILENAME &&
         row.mime_type === BUNDLE_MANIFEST_MIME
       ) {

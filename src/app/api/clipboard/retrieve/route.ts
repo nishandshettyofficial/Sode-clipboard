@@ -5,10 +5,13 @@ import {
   computeCodeDigest,
   getServerClipboardEnv,
   isBundleManifestRow,
+  isProtectedEnvelopeRow,
   isSafeInlinePreviewMime,
   normalizeMimeType,
   sanitizeOriginalFilename,
+  verifyClipboardPassword,
   type BundleManifest,
+  type ProtectedEnvelope,
 } from "@/lib/server/clipboard-security";
 import { enforceRetrieveRateLimit, getClientIp } from "@/lib/server/rate-limit";
 import {
@@ -62,6 +65,10 @@ export async function POST(request: Request) {
   if (typeof rawCode !== "string" || !/^\d{6}$/.test(rawCode.trim())) {
     return jsonNoStore({ error: "Enter a valid 6-digit retrieval code." }, 400);
   }
+  const providedPassword =
+    "password" in body && typeof body.password === "string"
+      ? body.password
+      : "";
 
   const normalizedCode = rawCode.trim();
   const codeDigest = computeCodeDigest(normalizedCode, clipboardCodeSecret);
@@ -86,7 +93,25 @@ export async function POST(request: Request) {
   if (isClipboardItemExpired(lookup.row.expires_at, nowMs)) {
     let fileCleaned = true;
     if (lookup.row.storage_path) {
-      if (isBundleManifestRow(lookup.row)) {
+      if (isProtectedEnvelopeRow(lookup.row)) {
+        const envResult = await downloadJsonFromStorage<ProtectedEnvelope>(
+          lookup.row.storage_path
+        );
+        if (envResult.ok && envResult.data.payload) {
+          const payload = envResult.data.payload;
+          if (payload.kind === "file" && payload.storagePath) {
+            const deleted = await deleteStorageObject(payload.storagePath);
+            if (!deleted) fileCleaned = false;
+          } else if (payload.kind === "bundle" && Array.isArray(payload.manifest?.items)) {
+            for (const item of payload.manifest.items) {
+              if (item.storagePath) {
+                const deleted = await deleteStorageObject(item.storagePath);
+                if (!deleted) fileCleaned = false;
+              }
+            }
+          }
+        }
+      } else if (isBundleManifestRow(lookup.row)) {
         const manifest = await downloadJsonFromStorage<BundleManifest>(
           lookup.row.storage_path
         );
@@ -107,7 +132,7 @@ export async function POST(request: Request) {
       await deleteExpiredClipboardItem(lookup.row.id, new Date(nowMs).toISOString());
     }
     return jsonNoStore(
-      { error: "This clip expired after 1,000 seconds." },
+      { error: "This clip has expired and was removed." },
       410
     );
   }
@@ -138,17 +163,12 @@ export async function POST(request: Request) {
     Math.ceil((expiresAtMs - nowMs) / 1000)
   );
 
-  if (isBundleManifestRow(lookup.row)) {
-    const manifestResult = await downloadJsonFromStorage<BundleManifest>(
-      lookup.row.storage_path
-    );
-    if (!manifestResult.ok || !Array.isArray(manifestResult.data.items)) {
-      return jsonNoStore(
-        { error: "Could not load shared folder manifest." },
-        500
-      );
-    }
+  const createdAtMs = new Date(lookup.row.created_at).getTime();
 
+  const resolveBundleResponse = async (
+    manifest: BundleManifest,
+    passwordProtected: boolean
+  ) => {
     const resolvedItems: Array<{
       id: string;
       relativePath: string;
@@ -160,7 +180,7 @@ export async function POST(request: Request) {
     }> = [];
 
     const batchSize = 8;
-    const rawItems = manifestResult.data.items;
+    const rawItems = manifest.items;
     for (let i = 0; i < rawItems.length; i += batchSize) {
       const slice = rawItems.slice(i, i + batchSize);
       const signedBatch = await Promise.all(
@@ -214,14 +234,121 @@ export async function POST(request: Request) {
       {
         code: normalizedCode,
         type: "bundle",
-        totalFiles: manifestResult.data.totalFiles,
-        totalSize: manifestResult.data.totalSize,
+        totalFiles: manifest.totalFiles,
+        totalSize: manifest.totalSize,
         items: resolvedItems,
+        passwordProtected,
+        createdAt: createdAtMs,
+        expiresAt: expiresAtMs,
+      },
+      200
+    );
+  };
+
+  if (isProtectedEnvelopeRow(lookup.row)) {
+    const envelopeResult = await downloadJsonFromStorage<ProtectedEnvelope>(
+      lookup.row.storage_path
+    );
+    if (!envelopeResult.ok || !envelopeResult.data?.passwordHash) {
+      return jsonNoStore(
+        { error: "Could not load protected clip metadata." },
+        500
+      );
+    }
+
+    if (!providedPassword) {
+      return jsonNoStore(
+        {
+          requiresPassword: true,
+          error: "This clip is password-protected.",
+        },
+        401
+      );
+    }
+
+    if (!verifyClipboardPassword(providedPassword, envelopeResult.data.passwordHash)) {
+      return jsonNoStore(
+        {
+          requiresPassword: true,
+          error: "Incorrect password. Please try again.",
+        },
+        401
+      );
+    }
+
+    const payload = envelopeResult.data.payload;
+    if (payload.kind === "text") {
+      return jsonNoStore(
+        {
+          code: normalizedCode,
+          type: "text",
+          text: payload.text,
+          passwordProtected: true,
+          createdAt: new Date(lookup.row.created_at).getTime(),
+          expiresAt: expiresAtMs,
+        },
+        200
+      );
+    }
+
+    if (payload.kind === "bundle") {
+      return resolveBundleResponse(payload.manifest, true);
+    }
+
+    const safeFileName = sanitizeOriginalFilename(payload.fileName || "file");
+    const safeMime = normalizeMimeType(payload.mimeType);
+    const downloadSigned = await createSignedStorageUrl({
+      storagePath: payload.storagePath,
+      expiresInSeconds: remainingSeconds,
+      downloadFilename: safeFileName,
+    });
+    if (!downloadSigned.ok) {
+      return jsonNoStore(
+        { error: "Could not generate temporary download link." },
+        500
+      );
+    }
+
+    let previewUrl: string | null = null;
+    if (isSafeInlinePreviewMime(safeMime)) {
+      const previewSigned = await createSignedStorageUrl({
+        storagePath: payload.storagePath,
+        expiresInSeconds: remainingSeconds,
+      });
+      if (previewSigned.ok) {
+        previewUrl = previewSigned.signedUrl;
+      }
+    }
+
+    return jsonNoStore(
+      {
+        code: normalizedCode,
+        type: payload.contentType,
+        fileName: safeFileName,
+        fileSize: payload.fileSize,
+        mimeType: safeMime,
+        downloadUrl: downloadSigned.signedUrl,
+        previewUrl,
+        passwordProtected: true,
         createdAt: new Date(lookup.row.created_at).getTime(),
         expiresAt: expiresAtMs,
       },
       200
     );
+  }
+
+  if (isBundleManifestRow(lookup.row)) {
+    const manifestResult = await downloadJsonFromStorage<BundleManifest>(
+      lookup.row.storage_path
+    );
+    if (!manifestResult.ok || !Array.isArray(manifestResult.data.items)) {
+      return jsonNoStore(
+        { error: "Could not load shared folder manifest." },
+        500
+      );
+    }
+
+    return resolveBundleResponse(manifestResult.data, false);
   }
 
   const sanitizedFilename = sanitizeOriginalFilename(

@@ -110,6 +110,12 @@ export function formatCountdown(expiresAt: number, now: number): string {
     now === 0
       ? CLIPBOARD_TTL_SECONDS
       : Math.max(0, Math.ceil((expiresAt - now) / 1000));
+  if (remaining >= 3600) {
+    const hours = Math.floor(remaining / 3600);
+    const mins = Math.floor((remaining % 3600) / 60);
+    const secs = remaining % 60;
+    return `${hours}h ${String(mins).padStart(2, "0")}m ${String(secs).padStart(2, "0")}s`;
+  }
   const mins = Math.floor(remaining / 60);
   const secs = remaining % 60;
   return `${remaining}s (${mins}:${String(secs).padStart(2, "0")})`;

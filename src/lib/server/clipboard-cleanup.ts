@@ -1,6 +1,8 @@
 import {
   isBundleManifestRow,
+  isProtectedEnvelopeRow,
   type BundleManifest,
+  type ProtectedEnvelope,
 } from "./clipboard-security.ts";
 import type { ClipboardItemRow } from "./supabase-rest.ts";
 
@@ -22,6 +24,9 @@ export interface CleanupDependencies {
   fetchManifest?: (
     storagePath: string
   ) => Promise<{ ok: true; data: BundleManifest } | { ok: false; message: string }>;
+  fetchEnvelope?: (
+    storagePath: string
+  ) => Promise<{ ok: true; data: ProtectedEnvelope } | { ok: false; message: string }>;
   deleteFile?: (storagePath: string) => Promise<boolean>;
   deleteRecord?: (id: string, nowIso: string) => Promise<boolean>;
 }
@@ -50,16 +55,21 @@ export async function cleanupExpiredClipboardItems(
 
   let fetchExpired = deps.fetchExpired;
   let fetchManifest = deps.fetchManifest;
+  let fetchEnvelope = deps.fetchEnvelope;
   let deleteFile = deps.deleteFile;
   let deleteRecord = deps.deleteRecord;
 
-  if (!fetchExpired || !fetchManifest || !deleteFile || !deleteRecord) {
+  if (!fetchExpired || !fetchManifest || !fetchEnvelope || !deleteFile || !deleteRecord) {
     const rest = await import("./supabase-rest.ts");
     fetchExpired = fetchExpired ?? rest.fetchExpiredClipboardItems;
     fetchManifest =
       fetchManifest ??
       ((storagePath: string) =>
         rest.downloadJsonFromStorage<BundleManifest>(storagePath));
+    fetchEnvelope =
+      fetchEnvelope ??
+      ((storagePath: string) =>
+        rest.downloadJsonFromStorage<ProtectedEnvelope>(storagePath));
     deleteFile = deleteFile ?? rest.deleteStorageObject;
     deleteRecord = deleteRecord ?? rest.deleteExpiredClipboardItem;
   }
@@ -87,7 +97,34 @@ export async function cleanupExpiredClipboardItems(
     }
 
     if (row.content_type !== "text" && row.storage_path) {
-      if (isBundleManifestRow(row)) {
+      if (isProtectedEnvelopeRow(row)) {
+        const envelopeResult = await fetchEnvelope(row.storage_path);
+        if (envelopeResult.ok && envelopeResult.data.payload) {
+          const payload = envelopeResult.data.payload;
+          if (payload.kind === "file" && payload.storagePath) {
+            const deleted = await deleteFile(payload.storagePath);
+            if (!deleted) {
+              failed += 1;
+              continue;
+            }
+          } else if (payload.kind === "bundle" && Array.isArray(payload.manifest?.items)) {
+            let childFailed = false;
+            for (const item of payload.manifest.items) {
+              if (item.storagePath) {
+                const deleted = await deleteFile(item.storagePath);
+                if (!deleted) {
+                  childFailed = true;
+                  break;
+                }
+              }
+            }
+            if (childFailed) {
+              failed += 1;
+              continue;
+            }
+          }
+        }
+      } else if (isBundleManifestRow(row)) {
         const manifestResult = await fetchManifest(row.storage_path);
         if (manifestResult.ok && Array.isArray(manifestResult.data.items)) {
           let childFailed = false;

@@ -32,6 +32,7 @@ export type RetrieveStatus =
   | { kind: "idle" }
   | { kind: "loading" }
   | { kind: "error"; message: string }
+  | { kind: "password_required"; code: string; message: string }
   | { kind: "success"; entry: ClipboardEntry };
 
 interface RetrievePanelProps {
@@ -39,7 +40,7 @@ interface RetrievePanelProps {
   digits: string[];
   onDigitsChange: (next: string[]) => void;
   retrieveStatus: RetrieveStatus;
-  onRetrieveCode: (code: string) => Promise<void>;
+  onRetrieveCode: (code: string, password?: string) => Promise<void>;
   onReset: () => void;
   onCopiedText?: (text: string) => void;
 }
@@ -55,6 +56,8 @@ export function RetrievePanel({
 }: RetrievePanelProps) {
   const [copiedRetrievedText, setCopiedRetrievedText] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState("");
+  const [showUnlockPassword, setShowUnlockPassword] = useState(false);
   const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(
     null
   );
@@ -408,6 +411,49 @@ export function RetrievePanel({
           </div>
         ) : null}
 
+        {retrieveStatus.kind === "password_required" ? (
+          <div className="space-y-3 rounded-xl border border-[#E2E6EE] bg-[#FAFBFD] p-4 dark:border-neutral-800 dark:bg-black">
+            <div>
+              <p className="text-sm font-semibold text-[#0B162C] dark:text-neutral-100">
+                Password required
+              </p>
+              <p className="mt-0.5 text-xs text-[#5B6475] dark:text-neutral-400">
+                {retrieveStatus.message}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type={showUnlockPassword ? "text" : "password"}
+                value={unlockPassword}
+                onChange={(e) => setUnlockPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && unlockPassword) {
+                    void onRetrieveCode(retrieveStatus.code, unlockPassword);
+                  }
+                }}
+                aria-label="Clip password"
+                placeholder="Enter password"
+                className="min-w-0 flex-1 rounded-lg border border-[#CBD3E1] bg-white px-3 py-2 text-xs text-[#0B162C] placeholder:text-[#8A94A6] focus:border-[#0B162C] focus:outline-none dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-300"
+              />
+              <button
+                type="button"
+                onClick={() => setShowUnlockPassword((prev) => !prev)}
+                className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-2 text-xs font-medium text-[#5B6475] hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              >
+                {showUnlockPassword ? "Hide" : "Show"}
+              </button>
+              <button
+                type="button"
+                disabled={!unlockPassword}
+                onClick={() => void onRetrieveCode(retrieveStatus.code, unlockPassword)}
+                className="rounded-lg bg-[#0B162C] px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:opacity-50 dark:bg-neutral-100 dark:text-black dark:hover:bg-white"
+              >
+                Unlock
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {retrieveStatus.kind === "success" ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -417,6 +463,7 @@ export function RetrievePanel({
                 </span>
                 <span className="text-xs font-medium capitalize text-[#5B6475] dark:text-neutral-400">
                   {retrieveStatus.entry.type}
+                  {retrieveStatus.entry.passwordProtected ? " · Protected" : ""}
                 </span>
               </div>
               <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#5B6475] dark:text-neutral-400">

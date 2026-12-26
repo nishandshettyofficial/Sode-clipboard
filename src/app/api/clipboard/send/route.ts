@@ -3,22 +3,30 @@ import { NextResponse } from "next/server";
 import {
   BUNDLE_MANIFEST_FILENAME,
   BUNDLE_MANIFEST_MIME,
+  CLIPBOARD_EXTENDED_TTL_SECONDS,
   CLIPBOARD_TTL_SECONDS,
   MAX_BUNDLE_FILES,
   MAX_BUNDLE_TOTAL_BYTES,
   MAX_CLIPBOARD_FILE_BYTES,
+  MAX_CLIPBOARD_PASSWORD_LEN,
   MAX_CLIPBOARD_TEXT_CHARS,
+  MIN_CLIPBOARD_PASSWORD_LEN,
   NO_STORE_SECURITY_HEADERS,
+  PROTECTED_ENVELOPE_FILENAME,
+  PROTECTED_ENVELOPE_MIME,
   computeCodeDigest,
   generateSecureSixDigitCode,
   generateUnpredictableStoragePath,
   getServerClipboardEnv,
+  hashClipboardPassword,
   isValidStoragePath,
   normalizeMimeType,
   sanitizeOriginalFilename,
   sanitizeRelativePath,
   type BundleManifest,
   type BundleManifestItem,
+  type ProtectedEnvelope,
+  type ProtectedPayload,
 } from "@/lib/server/clipboard-security";
 import { enforceSendRateLimit, getClientIp } from "@/lib/server/rate-limit";
 import {
@@ -70,10 +78,106 @@ export async function POST(request: Request) {
   }
 
   const candidateType = "type" in body ? body.type : undefined;
+  const extendedExpiry =
+    "extendedExpiry" in body && body.extendedExpiry === true;
+  const ttlSeconds = extendedExpiry
+    ? CLIPBOARD_EXTENDED_TTL_SECONDS
+    : CLIPBOARD_TTL_SECONDS;
+  const rawPassword =
+    "password" in body && typeof body.password === "string"
+      ? body.password
+      : "";
 
-  const expiresAtIso = new Date(
-    Date.now() + CLIPBOARD_TTL_SECONDS * 1000
-  ).toISOString();
+  if (
+    rawPassword.length > 0 &&
+    (rawPassword.length < MIN_CLIPBOARD_PASSWORD_LEN ||
+      rawPassword.length > MAX_CLIPBOARD_PASSWORD_LEN)
+  ) {
+    return jsonNoStore(
+      {
+        error: `Password must be between ${MIN_CLIPBOARD_PASSWORD_LEN} and ${MAX_CLIPBOARD_PASSWORD_LEN} characters.`,
+      },
+      400
+    );
+  }
+
+  const passwordHash =
+    rawPassword.length > 0 ? hashClipboardPassword(rawPassword) : null;
+
+  const expiresAtIso = new Date(Date.now() + ttlSeconds * 1000).toISOString();
+
+  const saveProtectedEnvelope = async (
+    payload: ProtectedPayload,
+    responseFields: {
+      type: "text" | "image" | "file" | "bundle";
+      fileName?: string;
+      fileSize?: number;
+      mimeType?: string;
+      totalFiles?: number;
+      totalSize?: number;
+      items?: Array<{
+        id: string;
+        relativePath: string;
+        fileName: string;
+        fileSize: number;
+        mimeType: string;
+      }>;
+    }
+  ) => {
+    const envelope: ProtectedEnvelope = {
+      version: 1,
+      passwordHash: passwordHash ?? "",
+      payload,
+    };
+    const envelopePath = generateUnpredictableStoragePath("file", "json");
+    const uploaded = await uploadJsonToStorage(envelopePath, envelope);
+    if (!uploaded.ok) {
+      return jsonNoStore(
+        { error: "Could not save protected clip. Please try again." },
+        500
+      );
+    }
+
+    for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
+      const code = generateSecureSixDigitCode();
+      const codeDigest = computeCodeDigest(code, clipboardCodeSecret);
+
+      const inserted = await insertFileClipboardItem({
+        codeDigest,
+        contentType: "file",
+        storagePath: envelopePath,
+        originalFilename: PROTECTED_ENVELOPE_FILENAME,
+        mimeType: PROTECTED_ENVELOPE_MIME,
+        fileSizeBytes: uploaded.sizeBytes,
+        expiresAtIso,
+      });
+
+      if (inserted.ok) {
+        return jsonNoStore(
+          {
+            code,
+            ...responseFields,
+            passwordProtected: true,
+            createdAt: new Date(inserted.row.created_at).getTime(),
+            expiresAt: new Date(inserted.row.expires_at).getTime(),
+          },
+          201
+        );
+      }
+
+      if (!inserted.conflict) {
+        return jsonNoStore(
+          { error: "Could not save protected metadata. Please try again." },
+          500
+        );
+      }
+    }
+
+    return jsonNoStore(
+      { error: "Unable to allocate a unique retrieval code. Please retry." },
+      503
+    );
+  };
 
   if (candidateType === "text") {
     const candidateText = "text" in body ? body.text : undefined;
@@ -90,6 +194,13 @@ export async function POST(request: Request) {
           error: `Text exceeds the ${MAX_CLIPBOARD_TEXT_CHARS.toLocaleString()}-character limit.`,
         },
         400
+      );
+    }
+
+    if (passwordHash) {
+      return saveProtectedEnvelope(
+        { kind: "text", text: candidateText },
+        { type: "text" }
       );
     }
 
@@ -167,6 +278,25 @@ export async function POST(request: Request) {
 
     const originalFilename = sanitizeOriginalFilename(rawFileName);
     const mimeType = normalizeMimeType(rawMime);
+
+    if (passwordHash) {
+      return saveProtectedEnvelope(
+        {
+          kind: "file",
+          contentType: candidateType,
+          storagePath,
+          fileName: originalFilename,
+          fileSize: verifiedObject.sizeBytes,
+          mimeType,
+        },
+        {
+          type: candidateType,
+          fileName: originalFilename,
+          fileSize: verifiedObject.sizeBytes,
+          mimeType,
+        }
+      );
+    }
 
     for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
       const code = generateSecureSixDigitCode();
@@ -314,6 +444,24 @@ export async function POST(request: Request) {
       totalSize,
       items: verifiedItems,
     };
+
+    if (passwordHash) {
+      return saveProtectedEnvelope(
+        { kind: "bundle", manifest },
+        {
+          type: "bundle",
+          totalFiles: manifest.totalFiles,
+          totalSize: manifest.totalSize,
+          items: manifest.items.map((item) => ({
+            id: item.id,
+            relativePath: item.relativePath,
+            fileName: item.fileName,
+            fileSize: item.fileSize,
+            mimeType: item.mimeType,
+          })),
+        }
+      );
+    }
 
     const manifestPath = generateUnpredictableStoragePath("file", "json");
     const manifestUpload = await uploadJsonToStorage(manifestPath, manifest);

@@ -140,9 +140,15 @@ async function uploadResumableChunks(params: {
   }
 }
 
+export interface UploadSecurityOptions {
+  extendedExpiry?: boolean;
+  password?: string;
+}
+
 export async function uploadClipboardFile(
   file: File,
-  onProgress: (percent: number) => void
+  onProgress: (percent: number) => void,
+  options?: UploadSecurityOptions
 ): Promise<ClipboardEntry> {
   if (file.size <= 0) {
     throw new Error("Selected file is empty.");
@@ -194,6 +200,8 @@ export async function uploadClipboardFile(
       fileName: initData.sanitizedFilename,
       fileSize: file.size,
       mimeType: initData.mimeType,
+      extendedExpiry: options?.extendedExpiry,
+      password: options?.password,
     }),
   });
 
@@ -207,6 +215,7 @@ export async function uploadClipboardFile(
     fileName: string;
     fileSize: number;
     mimeType: string;
+    passwordProtected?: boolean;
     createdAt: number;
     expiresAt: number;
   };
@@ -219,6 +228,7 @@ export async function uploadClipboardFile(
     fileName: saved.fileName,
     fileSize: saved.fileSize,
     mimeType: saved.mimeType,
+    passwordProtected: saved.passwordProtected,
     createdAt: saved.createdAt,
     expiresAt: saved.expiresAt,
   };
@@ -233,8 +243,9 @@ export async function uploadClipboardBundle(params: {
     patch: Partial<Pick<QueuedBundleFile, "status" | "progress" | "storagePath" | "error">>
   ) => void;
   onOverallProgress: (percent: number) => void;
+  options?: UploadSecurityOptions;
 }): Promise<ClipboardEntry> {
-  const { files, onFileUpdate, onOverallProgress } = params;
+  const { files, onFileUpdate, onOverallProgress, options } = params;
 
   if (files.length === 0) {
     throw new Error("Select at least one file or folder.");
@@ -388,6 +399,8 @@ export async function uploadClipboardBundle(params: {
         fileSize: item.file.size,
         mimeType: item.mimeType,
       })),
+      extendedExpiry: options?.extendedExpiry,
+      password: options?.password,
     }),
   });
 
@@ -401,6 +414,7 @@ export async function uploadClipboardBundle(params: {
     totalFiles: number;
     totalSize: number;
     items: ClipboardBundleItem[];
+    passwordProtected?: boolean;
     createdAt: number;
     expiresAt: number;
   };
@@ -413,6 +427,7 @@ export async function uploadClipboardBundle(params: {
     totalFiles: saved.totalFiles,
     totalSize: saved.totalSize,
     items: saved.items,
+    passwordProtected: saved.passwordProtected,
     createdAt: saved.createdAt,
     expiresAt: saved.expiresAt,
   };
