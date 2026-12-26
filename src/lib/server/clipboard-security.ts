@@ -132,6 +132,26 @@ export function computeCodeDigest(code: string, secret: string): string {
 }
 
 /**
+ * Computes a namespaced keyed HMAC-SHA256 digest for a 7-hour custom password ID.
+ * Prefixing with "custom:" guarantees zero collision with standard 6-digit codes.
+ */
+export function computeCustomCodeDigest(password: string, secret: string): string {
+  if (
+    password.length < MIN_CLIPBOARD_PASSWORD_LEN ||
+    password.length > MAX_CLIPBOARD_PASSWORD_LEN
+  ) {
+    throw new Error(
+      `Custom password must be between ${MIN_CLIPBOARD_PASSWORD_LEN} and ${MAX_CLIPBOARD_PASSWORD_LEN} characters.`
+    );
+  }
+  if (!secret || secret.length < 16) {
+    throw new Error("CLIPBOARD_CODE_SECRET must be a strong server-side secret.");
+  }
+
+  return createHmac("sha256", secret).update(`custom:${password}`, "utf8").digest("hex");
+}
+
+/**
  * Sanitizes a user-supplied filename for display/download metadata without trusting path segments.
  */
 export function sanitizeOriginalFilename(rawName: string): string {

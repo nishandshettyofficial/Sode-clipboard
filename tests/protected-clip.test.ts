@@ -6,10 +6,23 @@ import {
   CLIPBOARD_TTL_SECONDS,
   PROTECTED_ENVELOPE_FILENAME,
   PROTECTED_ENVELOPE_MIME,
+  computeCodeDigest,
+  computeCustomCodeDigest,
   hashClipboardPassword,
   isProtectedEnvelopeRow,
   verifyClipboardPassword,
 } from "../src/lib/server/clipboard-security.ts";
+
+test("computeCustomCodeDigest namespaces custom passwords away from 6-digit codes", () => {
+  const secret = "0123456789abcdef0123456789abcdef";
+  const sixDigitDigest = computeCodeDigest("123456", secret);
+  const customDigest = computeCustomCodeDigest("123456", secret);
+
+  assert.match(customDigest, /^[0-9a-f]{64}$/);
+  assert.notEqual(customDigest, sixDigitDigest);
+  assert.equal(computeCustomCodeDigest("my-team-pass", secret), computeCustomCodeDigest("my-team-pass", secret));
+  assert.throws(() => computeCustomCodeDigest("abc", secret));
+});
 
 test("extended expiry is 7 hours while default remains 1,000 seconds", () => {
   assert.equal(CLIPBOARD_TTL_SECONDS, 1000);

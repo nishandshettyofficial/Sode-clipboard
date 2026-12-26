@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { isClipboardItemExpired } from "@/lib/server/clipboard-cleanup";
 import {
+  MAX_CLIPBOARD_PASSWORD_LEN,
+  MIN_CLIPBOARD_PASSWORD_LEN,
   NO_STORE_SECURITY_HEADERS,
   computeCodeDigest,
+  computeCustomCodeDigest,
   getServerClipboardEnv,
   isBundleManifestRow,
   isProtectedEnvelopeRow,
@@ -61,17 +64,43 @@ export async function POST(request: Request) {
     return jsonNoStore({ error: "Request body must be a JSON object." }, 400);
   }
 
+  const rawCustomCode =
+    "customCode" in body && typeof body.customCode === "string"
+      ? body.customCode
+      : "";
   const rawCode = "code" in body ? body.code : undefined;
-  if (typeof rawCode !== "string" || !/^\d{6}$/.test(rawCode.trim())) {
-    return jsonNoStore({ error: "Enter a valid 6-digit retrieval code." }, 400);
+
+  let normalizedCode = "";
+  let codeDigest = "";
+  let retrievedViaCustomPassword = false;
+
+  if (rawCustomCode.length > 0) {
+    if (
+      rawCustomCode.length < MIN_CLIPBOARD_PASSWORD_LEN ||
+      rawCustomCode.length > MAX_CLIPBOARD_PASSWORD_LEN
+    ) {
+      return jsonNoStore(
+        {
+          error: `Enter a valid password (${MIN_CLIPBOARD_PASSWORD_LEN}–${MAX_CLIPBOARD_PASSWORD_LEN} characters).`,
+        },
+        400
+      );
+    }
+    normalizedCode = rawCustomCode;
+    codeDigest = computeCustomCodeDigest(rawCustomCode, clipboardCodeSecret);
+    retrievedViaCustomPassword = true;
+  } else {
+    if (typeof rawCode !== "string" || !/^\d{6}$/.test(rawCode.trim())) {
+      return jsonNoStore({ error: "Enter a valid 6-digit retrieval code." }, 400);
+    }
+    normalizedCode = rawCode.trim();
+    codeDigest = computeCodeDigest(normalizedCode, clipboardCodeSecret);
   }
+
   const providedPassword =
     "password" in body && typeof body.password === "string"
       ? body.password
       : "";
-
-  const normalizedCode = rawCode.trim();
-  const codeDigest = computeCodeDigest(normalizedCode, clipboardCodeSecret);
 
   const lookup = await findClipboardItemByDigest(codeDigest);
   if (!lookup.ok) {
@@ -147,6 +176,7 @@ export async function POST(request: Request) {
         code: normalizedCode,
         type: "text",
         text: lookup.row.text_content,
+        passwordProtected: retrievedViaCustomPassword,
         createdAt: new Date(lookup.row.created_at).getTime(),
         expiresAt: expiresAtMs,
       },
@@ -348,7 +378,7 @@ export async function POST(request: Request) {
       );
     }
 
-    return resolveBundleResponse(manifestResult.data, false);
+    return resolveBundleResponse(manifestResult.data, retrievedViaCustomPassword);
   }
 
   const sanitizedFilename = sanitizeOriginalFilename(
@@ -389,6 +419,7 @@ export async function POST(request: Request) {
       mimeType,
       downloadUrl: downloadSigned.signedUrl,
       previewUrl,
+      passwordProtected: retrievedViaCustomPassword,
       createdAt: new Date(lookup.row.created_at).getTime(),
       expiresAt: expiresAtMs,
     },

@@ -25,6 +25,8 @@ export function ClipboardWorkspace() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("send");
   const [sentEntry, setSentEntry] = useState<ClipboardEntry | null>(null);
   const [digits, setDigits] = useState<string[]>(["", "", "", "", "", ""]);
+  const [retrieveMode, setRetrieveMode] = useState<"code" | "password">("code");
+  const [customRetrieveInput, setCustomRetrieveInput] = useState("");
   const [retrieveStatus, setRetrieveStatus] = useState<RetrieveStatus>({
     kind: "idle",
   });
@@ -32,27 +34,40 @@ export function ClipboardWorkspace() {
   const [historyItems, setHistoryItems] = useState<ClipboardHistoryItem[]>([]);
   const [historyTtl, setHistoryTtl] = useState<HistoryTtlOption>("3600");
 
-  const retrieveByCode = useCallback(async (rawCode: string, password?: string) => {
-    const code = rawCode.trim();
-    if (!/^\d{6}$/.test(code)) {
-      setRetrieveStatus({
-        kind: "error",
-        message: "Enter all 6 digits.",
-      });
-      return;
-    }
+  const retrieveByCode = useCallback(
+    async (rawCode: string, password?: string, isCustom = false) => {
+      const code = isCustom ? rawCode : rawCode.trim();
+      if (isCustom) {
+        if (code.length < 4) {
+          setRetrieveStatus({
+            kind: "error",
+            message: "Enter a password (4+ characters).",
+          });
+          return;
+        }
+      } else if (!/^\d{6}$/.test(code)) {
+        setRetrieveStatus({
+          kind: "error",
+          message: "Enter all 6 digits.",
+        });
+        return;
+      }
 
-    setRetrieveStatus({ kind: "loading" });
+      setRetrieveStatus({ kind: "loading" });
 
-    try {
-      const response = await fetch("/api/clipboard/retrieve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code,
-          password: password || undefined,
-        }),
-      });
+      try {
+        const response = await fetch("/api/clipboard/retrieve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isCustom
+              ? { customCode: code }
+              : {
+                  code,
+                  password: password || undefined,
+                }
+          ),
+        });
 
       const data: unknown = await response.json().catch(() => null);
       if (!response.ok) {
@@ -291,10 +306,18 @@ export function ClipboardWorkspace() {
               }
             }}
             onReset={() => setSentEntry(null)}
-            onTestRetrieve={(code) => {
-              setDigits(code.split(""));
-              setActiveTab("retrieve");
-              void retrieveByCode(code);
+            onTestRetrieve={(code, isCustomPassword) => {
+              if (isCustomPassword) {
+                setRetrieveMode("password");
+                setCustomRetrieveInput(code);
+                setActiveTab("retrieve");
+                void retrieveByCode(code, undefined, true);
+              } else {
+                setRetrieveMode("code");
+                setDigits(code.split(""));
+                setActiveTab("retrieve");
+                void retrieveByCode(code);
+              }
             }}
           />
         ) : activeTab === "retrieve" ? (
@@ -302,6 +325,10 @@ export function ClipboardWorkspace() {
             now={now}
             digits={digits}
             onDigitsChange={setDigits}
+            retrieveMode={retrieveMode}
+            onRetrieveModeChange={setRetrieveMode}
+            customCodeInput={customRetrieveInput}
+            onCustomCodeInputChange={setCustomRetrieveInput}
             retrieveStatus={retrieveStatus}
             onRetrieveCode={retrieveByCode}
             onCopiedText={(text) => {
@@ -309,6 +336,7 @@ export function ClipboardWorkspace() {
             }}
             onReset={() => {
               setDigits(["", "", "", "", "", ""]);
+              setCustomRetrieveInput("");
               setRetrieveStatus({ kind: "idle" });
             }}
           />

@@ -12,21 +12,17 @@ import {
   MAX_CLIPBOARD_TEXT_CHARS,
   MIN_CLIPBOARD_PASSWORD_LEN,
   NO_STORE_SECURITY_HEADERS,
-  PROTECTED_ENVELOPE_FILENAME,
-  PROTECTED_ENVELOPE_MIME,
   computeCodeDigest,
+  computeCustomCodeDigest,
   generateSecureSixDigitCode,
   generateUnpredictableStoragePath,
   getServerClipboardEnv,
-  hashClipboardPassword,
   isValidStoragePath,
   normalizeMimeType,
   sanitizeOriginalFilename,
   sanitizeRelativePath,
   type BundleManifest,
   type BundleManifestItem,
-  type ProtectedEnvelope,
-  type ProtectedPayload,
 } from "@/lib/server/clipboard-security";
 import { enforceSendRateLimit, getClientIp } from "@/lib/server/rate-limit";
 import {
@@ -101,82 +97,56 @@ export async function POST(request: Request) {
     );
   }
 
-  const passwordHash =
-    rawPassword.length > 0 ? hashClipboardPassword(rawPassword) : null;
-
+  const customPassword = rawPassword.length > 0 ? rawPassword : null;
   const expiresAtIso = new Date(Date.now() + ttlSeconds * 1000).toISOString();
 
-  const saveProtectedEnvelope = async (
-    payload: ProtectedPayload,
-    responseFields: {
-      type: "text" | "image" | "file" | "bundle";
-      fileName?: string;
-      fileSize?: number;
-      mimeType?: string;
-      totalFiles?: number;
-      totalSize?: number;
-      items?: Array<{
-        id: string;
-        relativePath: string;
-        fileName: string;
-        fileSize: number;
-        mimeType: string;
-      }>;
-    }
+  const allocateAndInsert = async (
+    insertFn: (codeDigest: string) => Promise<
+      | { ok: true; row: { created_at: string; expires_at: string } }
+      | { ok: false; conflict: boolean; message: string }
+    >
   ) => {
-    const envelope: ProtectedEnvelope = {
-      version: 1,
-      passwordHash: passwordHash ?? "",
-      payload,
-    };
-    const envelopePath = generateUnpredictableStoragePath("file", "json");
-    const uploaded = await uploadJsonToStorage(envelopePath, envelope);
-    if (!uploaded.ok) {
-      return jsonNoStore(
-        { error: "Could not save protected clip. Please try again." },
-        500
-      );
+    if (customPassword) {
+      const digest = computeCustomCodeDigest(customPassword, clipboardCodeSecret);
+      const inserted = await insertFn(digest);
+      if (inserted.ok) {
+        return { ok: true as const, code: customPassword, row: inserted.row, isCustom: true };
+      }
+      if (inserted.conflict) {
+        return {
+          ok: false as const,
+          status: 409,
+          error: "That password is already in use. Choose a different one.",
+        };
+      }
+      return {
+        ok: false as const,
+        status: 500,
+        error: "Could not save clipboard item. Please try again.",
+      };
     }
 
     for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
       const code = generateSecureSixDigitCode();
-      const codeDigest = computeCodeDigest(code, clipboardCodeSecret);
-
-      const inserted = await insertFileClipboardItem({
-        codeDigest,
-        contentType: "file",
-        storagePath: envelopePath,
-        originalFilename: PROTECTED_ENVELOPE_FILENAME,
-        mimeType: PROTECTED_ENVELOPE_MIME,
-        fileSizeBytes: uploaded.sizeBytes,
-        expiresAtIso,
-      });
-
+      const digest = computeCodeDigest(code, clipboardCodeSecret);
+      const inserted = await insertFn(digest);
       if (inserted.ok) {
-        return jsonNoStore(
-          {
-            code,
-            ...responseFields,
-            passwordProtected: true,
-            createdAt: new Date(inserted.row.created_at).getTime(),
-            expiresAt: new Date(inserted.row.expires_at).getTime(),
-          },
-          201
-        );
+        return { ok: true as const, code, row: inserted.row, isCustom: false };
       }
-
       if (!inserted.conflict) {
-        return jsonNoStore(
-          { error: "Could not save protected metadata. Please try again." },
-          500
-        );
+        return {
+          ok: false as const,
+          status: 500,
+          error: "Could not save clipboard item. Please try again.",
+        };
       }
     }
 
-    return jsonNoStore(
-      { error: "Unable to allocate a unique retrieval code. Please retry." },
-      503
-    );
+    return {
+      ok: false as const,
+      status: 503,
+      error: "Unable to allocate a unique retrieval code. Please retry.",
+    };
   };
 
   if (candidateType === "text") {
@@ -197,46 +167,27 @@ export async function POST(request: Request) {
       );
     }
 
-    if (passwordHash) {
-      return saveProtectedEnvelope(
-        { kind: "text", text: candidateText },
-        { type: "text" }
-      );
-    }
-
-    for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
-      const code = generateSecureSixDigitCode();
-      const codeDigest = computeCodeDigest(code, clipboardCodeSecret);
-
-      const inserted = await insertTextClipboardItem({
+    const saved = await allocateAndInsert((codeDigest) =>
+      insertTextClipboardItem({
         codeDigest,
         textContent: candidateText,
         expiresAtIso,
-      });
+      })
+    );
 
-      if (inserted.ok) {
-        return jsonNoStore(
-          {
-            code,
-            type: "text",
-            createdAt: new Date(inserted.row.created_at).getTime(),
-            expiresAt: new Date(inserted.row.expires_at).getTime(),
-          },
-          201
-        );
-      }
-
-      if (!inserted.conflict) {
-        return jsonNoStore(
-          { error: "Could not save clipboard item. Please try again." },
-          500
-        );
-      }
+    if (!saved.ok) {
+      return jsonNoStore({ error: saved.error }, saved.status);
     }
 
     return jsonNoStore(
-      { error: "Unable to allocate a unique retrieval code. Please retry." },
-      503
+      {
+        code: saved.code,
+        type: "text",
+        passwordProtected: saved.isCustom,
+        createdAt: new Date(saved.row.created_at).getTime(),
+        expiresAt: new Date(saved.row.expires_at).getTime(),
+      },
+      201
     );
   }
 
@@ -279,30 +230,8 @@ export async function POST(request: Request) {
     const originalFilename = sanitizeOriginalFilename(rawFileName);
     const mimeType = normalizeMimeType(rawMime);
 
-    if (passwordHash) {
-      return saveProtectedEnvelope(
-        {
-          kind: "file",
-          contentType: candidateType,
-          storagePath,
-          fileName: originalFilename,
-          fileSize: verifiedObject.sizeBytes,
-          mimeType,
-        },
-        {
-          type: candidateType,
-          fileName: originalFilename,
-          fileSize: verifiedObject.sizeBytes,
-          mimeType,
-        }
-      );
-    }
-
-    for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
-      const code = generateSecureSixDigitCode();
-      const codeDigest = computeCodeDigest(code, clipboardCodeSecret);
-
-      const inserted = await insertFileClipboardItem({
+    const saved = await allocateAndInsert((codeDigest) =>
+      insertFileClipboardItem({
         codeDigest,
         contentType: candidateType,
         storagePath,
@@ -310,34 +239,25 @@ export async function POST(request: Request) {
         mimeType,
         fileSizeBytes: verifiedObject.sizeBytes,
         expiresAtIso,
-      });
+      })
+    );
 
-      if (inserted.ok) {
-        return jsonNoStore(
-          {
-            code,
-            type: candidateType,
-            fileName: originalFilename,
-            fileSize: verifiedObject.sizeBytes,
-            mimeType,
-            createdAt: new Date(inserted.row.created_at).getTime(),
-            expiresAt: new Date(inserted.row.expires_at).getTime(),
-          },
-          201
-        );
-      }
-
-      if (!inserted.conflict) {
-        return jsonNoStore(
-          { error: "Could not save file metadata. Please try again." },
-          500
-        );
-      }
+    if (!saved.ok) {
+      return jsonNoStore({ error: saved.error }, saved.status);
     }
 
     return jsonNoStore(
-      { error: "Unable to allocate a unique retrieval code. Please retry." },
-      503
+      {
+        code: saved.code,
+        type: candidateType,
+        fileName: originalFilename,
+        fileSize: verifiedObject.sizeBytes,
+        mimeType,
+        passwordProtected: saved.isCustom,
+        createdAt: new Date(saved.row.created_at).getTime(),
+        expiresAt: new Date(saved.row.expires_at).getTime(),
+      },
+      201
     );
   }
 
@@ -445,24 +365,6 @@ export async function POST(request: Request) {
       items: verifiedItems,
     };
 
-    if (passwordHash) {
-      return saveProtectedEnvelope(
-        { kind: "bundle", manifest },
-        {
-          type: "bundle",
-          totalFiles: manifest.totalFiles,
-          totalSize: manifest.totalSize,
-          items: manifest.items.map((item) => ({
-            id: item.id,
-            relativePath: item.relativePath,
-            fileName: item.fileName,
-            fileSize: item.fileSize,
-            mimeType: item.mimeType,
-          })),
-        }
-      );
-    }
-
     const manifestPath = generateUnpredictableStoragePath("file", "json");
     const manifestUpload = await uploadJsonToStorage(manifestPath, manifest);
     if (!manifestUpload.ok) {
@@ -472,11 +374,8 @@ export async function POST(request: Request) {
       );
     }
 
-    for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {
-      const code = generateSecureSixDigitCode();
-      const codeDigest = computeCodeDigest(code, clipboardCodeSecret);
-
-      const inserted = await insertFileClipboardItem({
+    const saved = await allocateAndInsert((codeDigest) =>
+      insertFileClipboardItem({
         codeDigest,
         contentType: "file",
         storagePath: manifestPath,
@@ -484,40 +383,31 @@ export async function POST(request: Request) {
         mimeType: BUNDLE_MANIFEST_MIME,
         fileSizeBytes: manifestUpload.sizeBytes,
         expiresAtIso,
-      });
+      })
+    );
 
-      if (inserted.ok) {
-        return jsonNoStore(
-          {
-            code,
-            type: "bundle",
-            totalFiles: manifest.totalFiles,
-            totalSize: manifest.totalSize,
-            items: manifest.items.map((item) => ({
-              id: item.id,
-              relativePath: item.relativePath,
-              fileName: item.fileName,
-              fileSize: item.fileSize,
-              mimeType: item.mimeType,
-            })),
-            createdAt: new Date(inserted.row.created_at).getTime(),
-            expiresAt: new Date(inserted.row.expires_at).getTime(),
-          },
-          201
-        );
-      }
-
-      if (!inserted.conflict) {
-        return jsonNoStore(
-          { error: "Could not save bundle metadata. Please try again." },
-          500
-        );
-      }
+    if (!saved.ok) {
+      return jsonNoStore({ error: saved.error }, saved.status);
     }
 
     return jsonNoStore(
-      { error: "Unable to allocate a unique retrieval code. Please retry." },
-      503
+      {
+        code: saved.code,
+        type: "bundle",
+        totalFiles: manifest.totalFiles,
+        totalSize: manifest.totalSize,
+        items: manifest.items.map((item) => ({
+          id: item.id,
+          relativePath: item.relativePath,
+          fileName: item.fileName,
+          fileSize: item.fileSize,
+          mimeType: item.mimeType,
+        })),
+        passwordProtected: saved.isCustom,
+        createdAt: new Date(saved.row.created_at).getTime(),
+        expiresAt: new Date(saved.row.expires_at).getTime(),
+      },
+      201
     );
   }
 

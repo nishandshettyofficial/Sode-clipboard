@@ -39,8 +39,16 @@ interface RetrievePanelProps {
   now: number;
   digits: string[];
   onDigitsChange: (next: string[]) => void;
+  retrieveMode: "code" | "password";
+  onRetrieveModeChange: (next: "code" | "password") => void;
+  customCodeInput: string;
+  onCustomCodeInputChange: (next: string) => void;
   retrieveStatus: RetrieveStatus;
-  onRetrieveCode: (code: string, password?: string) => Promise<void>;
+  onRetrieveCode: (
+    code: string,
+    password?: string,
+    isCustom?: boolean
+  ) => Promise<void>;
   onReset: () => void;
   onCopiedText?: (text: string) => void;
 }
@@ -49,6 +57,10 @@ export function RetrievePanel({
   now,
   digits,
   onDigitsChange,
+  retrieveMode,
+  onRetrieveModeChange,
+  customCodeInput,
+  onCustomCodeInputChange,
   retrieveStatus,
   onRetrieveCode,
   onReset,
@@ -310,26 +322,41 @@ export function RetrievePanel({
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[#0B162C] dark:text-neutral-100">
-              6-digit retrieval code
+              {retrieveMode === "password" ? "7h password" : "6-digit retrieval code"}
             </h2>
             <p className="mt-0.5 text-xs text-[#5B6475] dark:text-neutral-400">
-              Type, paste, or scan a QR code.
+              {retrieveMode === "password"
+                ? "Enter the custom password used when sending."
+                : "Type, paste, or scan a QR code."}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setScannerOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E6EE] bg-[#FAFBFD] px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#EEF1F6] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+              onClick={() =>
+                onRetrieveModeChange(retrieveMode === "password" ? "code" : "password")
+              }
+              className="rounded-lg border border-[#E2E6EE] bg-[#FAFBFD] px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#EEF1F6] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
             >
-              <QrCodeIcon className="h-3.5 w-3.5" />
-              <span>Scan QR</span>
+              {retrieveMode === "password" ? "Use 6-digit code" : "Use password"}
             </button>
+            {retrieveMode === "code" ? (
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E6EE] bg-[#FAFBFD] px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#EEF1F6] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+              >
+                <QrCodeIcon className="h-3.5 w-3.5" />
+                <span>Scan QR</span>
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => {
                 onReset();
-                digitRefs.current[0]?.focus();
+                if (retrieveMode === "code") {
+                  digitRefs.current[0]?.focus();
+                }
               }}
               className="text-xs font-medium text-[#5B6475] transition-colors duration-150 hover:text-[#0B162C] dark:text-neutral-400 dark:hover:text-neutral-100"
             >
@@ -339,37 +366,67 @@ export function RetrievePanel({
         </div>
 
         <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-          <div
-            data-cursor-clear="true"
-            className="relative z-20 grid flex-1 grid-cols-6 gap-2"
-            role="group"
-            aria-label="Six-digit retrieval code"
-          >
-            {digits.map((digit, index) => (
+          {retrieveMode === "password" ? (
+            <div data-cursor-clear="true" className="relative z-20 flex flex-1 items-center gap-2">
               <input
-                key={index}
-                ref={(el) => {
-                  digitRefs.current[index] = el;
+                type={showUnlockPassword ? "text" : "password"}
+                value={customCodeInput}
+                onChange={(e) => onCustomCodeInputChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && customCodeInput.length >= 4) {
+                    setCopiedRetrievedText(false);
+                    void onRetrieveCode(customCodeInput, undefined, true);
+                  }
                 }}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={1}
-                value={digit}
-                onChange={(e) => handleDigitChange(index, e.target.value)}
-                onKeyDown={(e) => handleDigitKeyDown(index, e)}
-                onPaste={handleDigitPaste}
-                aria-label={`Digit ${index + 1}`}
-                className="otp-digit-input h-12 w-full rounded-xl border border-[#CBD3E1] bg-[#FAFBFD] font-mono text-lg font-semibold text-[#0B162C] transition-colors duration-150 focus:border-[#0B162C] focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:focus:border-neutral-300 dark:focus:bg-neutral-900 sm:h-13 sm:text-xl"
+                aria-label="Custom retrieval password"
+                placeholder="Enter custom password"
+                className="h-12 min-w-0 flex-1 rounded-xl border border-[#CBD3E1] bg-[#FAFBFD] px-4 font-mono text-sm text-[#0B162C] placeholder:text-[#8A94A6] focus:border-[#0B162C] focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-300 dark:focus:bg-neutral-900 sm:h-13"
               />
-            ))}
-          </div>
+              <button
+                type="button"
+                onClick={() => setShowUnlockPassword((prev) => !prev)}
+                className="h-12 shrink-0 rounded-xl border border-[#E2E6EE] bg-white px-3 text-xs font-medium text-[#5B6475] hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 sm:h-13"
+              >
+                {showUnlockPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          ) : (
+            <div
+              data-cursor-clear="true"
+              className="relative z-20 grid flex-1 grid-cols-6 gap-2"
+              role="group"
+              aria-label="Six-digit retrieval code"
+            >
+              {digits.map((digit, index) => (
+                <input
+                  key={index}
+                  ref={(el) => {
+                    digitRefs.current[index] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={1}
+                  value={digit}
+                  onChange={(e) => handleDigitChange(index, e.target.value)}
+                  onKeyDown={(e) => handleDigitKeyDown(index, e)}
+                  onPaste={handleDigitPaste}
+                  aria-label={`Digit ${index + 1}`}
+                  className="otp-digit-input h-12 w-full rounded-xl border border-[#CBD3E1] bg-[#FAFBFD] font-mono text-lg font-semibold text-[#0B162C] transition-colors duration-150 focus:border-[#0B162C] focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:focus:border-neutral-300 dark:focus:bg-neutral-900 sm:h-13 sm:text-xl"
+                />
+              ))}
+            </div>
+          )}
 
           <button
             type="button"
             onClick={() => {
               setCopiedRetrievedText(false);
-              void onRetrieveCode(digits.join(""));
+              if (retrieveMode === "password") {
+                void onRetrieveCode(customCodeInput, undefined, true);
+              } else {
+                void onRetrieveCode(digits.join(""));
+              }
             }}
             disabled={isLoading}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0B162C] px-6 text-sm font-semibold text-white transition-colors duration-150 hover:bg-[#16294D] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-neutral-100 dark:text-black dark:hover:bg-white sm:h-13"

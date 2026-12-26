@@ -40,7 +40,7 @@ interface SendPanelProps {
   sentEntry: ClipboardEntry | null;
   onSent: (entry: ClipboardEntry) => void;
   onReset: () => void;
-  onTestRetrieve: (code: string) => void;
+  onTestRetrieve: (code: string, isCustomPassword?: boolean) => void;
 }
 
 function Spinner({ className = "h-3.5 w-3.5" }: { className?: string }) {
@@ -372,6 +372,7 @@ export function SendPanel({
   const hasFailedFiles = queuedFiles.some((item) => item.status === "failed");
 
   if (sentEntry) {
+    const isCustomPassword = sentEntry.passwordProtected === true;
     return (
       <div
         role="tabpanel"
@@ -387,9 +388,15 @@ export function SendPanel({
 
             <div>
               <p className="text-sm text-[#5B6475] dark:text-neutral-400">
-                Retrieval code
+                {isCustomPassword ? "Retrieval password" : "Retrieval code"}
               </p>
-              <p className="mt-2 font-mono text-4xl font-semibold tracking-[0.2em] text-[#0B162C] dark:text-neutral-100 sm:text-5xl">
+              <p
+                className={`mt-2 font-mono font-semibold text-[#0B162C] dark:text-neutral-100 ${
+                  isCustomPassword
+                    ? "break-all text-2xl tracking-normal sm:text-3xl"
+                    : "text-4xl tracking-[0.2em] sm:text-5xl"
+                }`}
+              >
                 {sentEntry.code}
               </p>
               {sentEntry.type === "bundle" ? (
@@ -409,19 +416,19 @@ export function SendPanel({
                 {copiedCode ? (
                   <>
                     <CheckIcon className="h-4 w-4" />
-                    <span>Code copied</span>
+                    <span>{isCustomPassword ? "Password copied" : "Code copied"}</span>
                   </>
                 ) : (
                   <>
                     <CopyIcon className="h-4 w-4" />
-                    <span>Copy code</span>
+                    <span>{isCustomPassword ? "Copy password" : "Copy code"}</span>
                   </>
                 )}
               </button>
 
               <button
                 type="button"
-                onClick={() => onTestRetrieve(sentEntry.code)}
+                onClick={() => onTestRetrieve(sentEntry.code, isCustomPassword)}
                 className="inline-flex items-center gap-2 rounded-xl border border-[#E2E6EE] bg-white px-4 py-2.5 text-sm font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
               >
                 <span>Open in Retrieve</span>
@@ -430,7 +437,7 @@ export function SendPanel({
             </div>
           </div>
 
-          <ShareQrCard code={sentEntry.code} />
+          {!isCustomPassword ? <ShareQrCard code={sentEntry.code} /> : null}
         </div>
 
         <div className="flex flex-col items-start justify-between gap-2 border-t border-[#E2E6EE] pt-4 text-xs text-[#5B6475] dark:border-neutral-800 dark:text-neutral-400 sm:flex-row sm:items-center">
@@ -785,7 +792,7 @@ export function SendPanel({
                 if (sendError) setSendError(null);
               }}
               aria-label="Custom password"
-              placeholder="Optional password (4+ chars)"
+              placeholder="Custom password = retrieval ID (4+ chars)"
               className="min-w-0 flex-1 rounded-lg border border-[#CBD3E1] bg-white px-3 py-1.5 text-xs text-[#0B162C] placeholder:text-[#8A94A6] focus:border-[#0B162C] focus:outline-none dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-300"
             />
             <button
