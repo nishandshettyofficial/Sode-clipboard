@@ -13,7 +13,11 @@ import {
   CheckIcon,
   ClockIcon,
   CopyIcon,
+  EyeIcon,
+  EyeOffIcon,
   FileIcon,
+  KeyIcon,
+  LockIcon,
   TextIcon,
   UploadCloudIcon,
 } from "@/components/Icons";
@@ -93,9 +97,11 @@ export function SendPanel({
   const [sendError, setSendError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [extendedMode, setExtendedMode] = useState(false);
+  const [extendedExpiry, setExtendedExpiry] = useState(false);
+  const [useCustomKey, setUseCustomKey] = useState(false);
   const [customPassword, setCustomPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [revealSentKey, setRevealSentKey] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -206,24 +212,25 @@ export function SendPanel({
     setSendError(null);
     setPasteNotice(null);
 
-    const activePassword = extendedMode ? customPassword : "";
+    const activePassword = useCustomKey ? customPassword : "";
     if (
       activePassword.length > 0 &&
       (activePassword.length < MIN_CLIPBOARD_PASSWORD_LEN ||
         activePassword.length > MAX_CLIPBOARD_PASSWORD_LEN)
     ) {
       setSendError(
-        `Password must be ${MIN_CLIPBOARD_PASSWORD_LEN}–${MAX_CLIPBOARD_PASSWORD_LEN} characters.`
+        `Secret key must be ${MIN_CLIPBOARD_PASSWORD_LEN}–${MAX_CLIPBOARD_PASSWORD_LEN} characters.`
       );
       return;
     }
 
-    const securityOptions = extendedMode
-      ? {
-          extendedExpiry: true,
-          password: activePassword || undefined,
-        }
-      : undefined;
+    const securityOptions =
+      extendedExpiry || activePassword
+        ? {
+            extendedExpiry: extendedExpiry || undefined,
+            password: activePassword || undefined,
+          }
+        : undefined;
 
     if (contentType === "text") {
       if (!textValue.trim()) {
@@ -361,9 +368,11 @@ export function SendPanel({
     setSendError(null);
     setPasteNotice(null);
     setCopiedCode(false);
-    setExtendedMode(false);
+    setExtendedExpiry(false);
+    setUseCustomKey(false);
     setCustomPassword("");
     setShowPassword(false);
+    setRevealSentKey(true);
     onReset();
   };
 
@@ -387,18 +396,39 @@ export function SendPanel({
             </div>
 
             <div>
-              <p className="text-sm text-[#5B6475] dark:text-neutral-400">
-                {isCustomPassword ? "Retrieval password" : "Retrieval code"}
-              </p>
-              <p
-                className={`mt-2 font-mono font-semibold text-[#0B162C] dark:text-neutral-100 ${
-                  isCustomPassword
-                    ? "break-all text-2xl tracking-normal sm:text-3xl"
-                    : "text-4xl tracking-[0.2em] sm:text-5xl"
-                }`}
-              >
-                {sentEntry.code}
-              </p>
+              <div className="flex items-center gap-2 text-sm text-[#5B6475] dark:text-neutral-400">
+                {isCustomPassword ? (
+                  <LockIcon className="h-3.5 w-3.5 text-[#0B162C] dark:text-neutral-200" />
+                ) : null}
+                <span>{isCustomPassword ? "Secret key" : "Retrieval code"}</span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <p
+                  className={`font-mono font-semibold text-[#0B162C] dark:text-neutral-100 ${
+                    isCustomPassword
+                      ? "break-all text-2xl tracking-normal sm:text-3xl"
+                      : "text-4xl tracking-[0.2em] sm:text-5xl"
+                  }`}
+                >
+                  {isCustomPassword && !revealSentKey
+                    ? "•".repeat(Math.min(sentEntry.code.length, 16))
+                    : sentEntry.code}
+                </p>
+                {isCustomPassword ? (
+                  <button
+                    type="button"
+                    onClick={() => setRevealSentKey((prev) => !prev)}
+                    aria-label={revealSentKey ? "Hide secret key" : "Reveal secret key"}
+                    className="rounded-lg border border-[#E2E6EE] bg-[#FAFBFD] p-2 text-[#5B6475] transition-colors duration-150 hover:bg-[#EEF1F6] hover:text-[#0B162C] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                  >
+                    {revealSentKey ? (
+                      <EyeOffIcon className="h-4 w-4" />
+                    ) : (
+                      <EyeIcon className="h-4 w-4" />
+                    )}
+                  </button>
+                ) : null}
+              </div>
               {sentEntry.type === "bundle" ? (
                 <p className="mt-2 font-mono text-xs text-[#5B6475] dark:text-neutral-400">
                   {sentEntry.totalFiles ?? sentEntry.items?.length ?? 0} files ·{" "}
@@ -416,12 +446,12 @@ export function SendPanel({
                 {copiedCode ? (
                   <>
                     <CheckIcon className="h-4 w-4" />
-                    <span>{isCustomPassword ? "Password copied" : "Code copied"}</span>
+                    <span>{isCustomPassword ? "Key copied" : "Code copied"}</span>
                   </>
                 ) : (
                   <>
                     <CopyIcon className="h-4 w-4" />
-                    <span>{isCustomPassword ? "Copy password" : "Copy code"}</span>
+                    <span>{isCustomPassword ? "Copy key" : "Copy code"}</span>
                   </>
                 )}
               </button>
@@ -762,46 +792,123 @@ export function SendPanel({
         </p>
       ) : null}
 
-      <div
-        data-cursor-clear="true"
-        className="relative z-20 rounded-xl border border-[#E2E6EE] bg-[#FAFBFD] p-3 dark:border-neutral-800 dark:bg-black"
-      >
-        <label className="flex cursor-pointer items-center justify-between gap-3 text-xs font-medium text-[#0B162C] dark:text-neutral-100">
-          <span className="inline-flex items-center gap-2">
-            <ClockIcon className="h-3.5 w-3.5 text-[#5B6475] dark:text-neutral-400" />
-            <span>7h &amp; password</span>
-          </span>
-          <input
-            type="checkbox"
-            checked={extendedMode}
-            onChange={(e) => {
-              setExtendedMode(e.target.checked);
-              setSendError(null);
-            }}
-            className="h-4 w-4 rounded border-[#CBD3E1] accent-[#0B162C] dark:accent-neutral-100"
-          />
-        </label>
-
-        {extendedMode ? (
-          <div className="mt-3 flex items-center gap-2 border-t border-[#E2E6EE] pt-3 dark:border-neutral-800">
-            <input
-              type={showPassword ? "text" : "password"}
-              value={customPassword}
-              onChange={(e) => {
-                setCustomPassword(e.target.value);
-                if (sendError) setSendError(null);
-              }}
-              aria-label="Custom password"
-              placeholder="Custom password = retrieval ID (4+ chars)"
-              className="min-w-0 flex-1 rounded-lg border border-[#CBD3E1] bg-white px-3 py-1.5 text-xs text-[#0B162C] placeholder:text-[#8A94A6] focus:border-[#0B162C] focus:outline-none dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-300"
-            />
+      <div data-cursor-clear="true" className="relative z-20 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div
+            role="group"
+            aria-label="Expiry duration"
+            className="inline-flex items-center rounded-xl bg-[#F1F3F7] p-1 dark:bg-black"
+          >
             <button
               type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              className="shrink-0 rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-1.5 text-xs font-medium text-[#5B6475] hover:bg-[#F1F3F7] hover:text-[#0B162C] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
+              onClick={() => setExtendedExpiry(false)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                !extendedExpiry
+                  ? "bg-white text-[#0B162C] shadow-xs dark:bg-neutral-900 dark:text-neutral-100"
+                  : "text-[#5B6475] hover:text-[#0B162C] dark:text-neutral-400 dark:hover:text-neutral-100"
+              }`}
             >
-              {showPassword ? "Hide" : "Show"}
+              1,000s
             </button>
+            <button
+              type="button"
+              onClick={() => setExtendedExpiry(true)}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                extendedExpiry
+                  ? "bg-white text-[#0B162C] shadow-xs dark:bg-neutral-900 dark:text-neutral-100"
+                  : "text-[#5B6475] hover:text-[#0B162C] dark:text-neutral-400 dark:hover:text-neutral-100"
+              }`}
+            >
+              <ClockIcon className="h-3 w-3" />
+              <span>7h</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            aria-pressed={useCustomKey}
+            onClick={() => {
+              setUseCustomKey((prev) => !prev);
+              setSendError(null);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-all duration-150 ${
+              useCustomKey
+                ? "bg-[#0B162C] text-white shadow-xs dark:bg-neutral-100 dark:text-black"
+                : "border border-[#E2E6EE] bg-[#FAFBFD] text-[#5B6475] hover:border-[#CBD3E1] hover:text-[#0B162C] dark:border-neutral-800 dark:bg-black dark:text-neutral-400 dark:hover:border-neutral-700 dark:hover:text-neutral-100"
+            }`}
+          >
+            {useCustomKey ? (
+              <LockIcon className="h-3.5 w-3.5" />
+            ) : (
+              <KeyIcon className="h-3.5 w-3.5" />
+            )}
+            <span>{useCustomKey ? "Secret key on" : "Use secret key"}</span>
+          </button>
+        </div>
+
+        {useCustomKey ? (
+          <div className="animate-panel-enter space-y-2 rounded-xl border border-[#CBD3E1] bg-white px-3 py-2.5 transition-colors duration-150 focus-within:border-[#0B162C] dark:border-neutral-800 dark:bg-neutral-950 dark:focus-within:border-neutral-300">
+            <div className="flex items-center gap-2">
+              <KeyIcon className="h-4 w-4 shrink-0 text-[#5B6475] dark:text-neutral-400" />
+              <input
+                type={showPassword ? "text" : "password"}
+                value={customPassword}
+                onChange={(e) => {
+                  setCustomPassword(e.target.value);
+                  if (sendError) setSendError(null);
+                }}
+                aria-label="Custom secret key"
+                placeholder="Choose a secret key (replaces 6-digit code)"
+                className="min-w-0 flex-1 bg-transparent font-mono text-xs text-[#0B162C] placeholder:font-sans placeholder:text-[#8A94A6] focus:outline-none dark:text-neutral-100 dark:placeholder:text-neutral-500"
+              />
+              {customPassword ? (
+                <button
+                  type="button"
+                  aria-label="Clear secret key"
+                  onClick={() => setCustomPassword("")}
+                  className="rounded-md px-1.5 py-0.5 text-xs text-[#8A94A6] transition-colors hover:bg-[#F1F3F7] hover:text-[#0B162C] dark:text-neutral-500 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+                >
+                  ×
+                </button>
+              ) : null}
+              <button
+                type="button"
+                aria-label={showPassword ? "Hide secret key" : "Show secret key"}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="shrink-0 rounded-lg p-1 text-[#5B6475] transition-colors hover:bg-[#F1F3F7] hover:text-[#0B162C] dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+              >
+                {showPassword ? (
+                  <EyeOffIcon className="h-4 w-4" />
+                ) : (
+                  <EyeIcon className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="grid flex-1 grid-cols-4 gap-1" aria-hidden="true">
+                {[4, 8, 12, 16].map((threshold) => {
+                  const active = customPassword.length >= threshold;
+                  return (
+                    <span
+                      key={threshold}
+                      className={`h-1 rounded-full transition-colors duration-200 ${
+                        active
+                          ? "bg-[#0B162C] dark:bg-neutral-100"
+                          : "bg-[#E2E6EE] dark:bg-neutral-800"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+              <span className="shrink-0 font-mono text-[10px] text-[#5B6475] dark:text-neutral-400">
+                {customPassword.length === 0
+                  ? `${MIN_CLIPBOARD_PASSWORD_LEN}+ chars`
+                  : customPassword.length < MIN_CLIPBOARD_PASSWORD_LEN
+                    ? `${MIN_CLIPBOARD_PASSWORD_LEN - customPassword.length} more`
+                    : `${customPassword.length} chars`}
+              </span>
+            </div>
           </div>
         ) : null}
       </div>
@@ -810,11 +917,14 @@ export function SendPanel({
         <p className="text-xs text-[#5B6475] dark:text-neutral-400">
           TTL{" "}
           <span className="font-medium text-[#0B162C] dark:text-neutral-100">
-            {extendedMode ? "7h" : "1,000s"}
+            {extendedExpiry ? "7h" : "1,000s"}
           </span>
-          {extendedMode && customPassword.length >= MIN_CLIPBOARD_PASSWORD_LEN
-            ? " · Locked"
-            : ""}
+          <span className="mx-1.5 text-[#CBD3E1] dark:text-neutral-700">·</span>
+          <span className="font-medium text-[#0B162C] dark:text-neutral-100">
+            {useCustomKey && customPassword.length >= MIN_CLIPBOARD_PASSWORD_LEN
+              ? "Key-locked"
+              : "6-digit code"}
+          </span>
         </p>
         <button
           type="button"

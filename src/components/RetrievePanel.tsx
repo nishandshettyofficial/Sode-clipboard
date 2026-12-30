@@ -13,8 +13,12 @@ import {
   ClockIcon,
   CopyIcon,
   DownloadIcon,
+  EyeIcon,
+  EyeOffIcon,
   FileIcon,
   FolderIcon,
+  KeyIcon,
+  LockIcon,
   QrCodeIcon,
 } from "@/components/Icons";
 import { QrScannerModal } from "@/components/QrScannerModal";
@@ -322,24 +326,44 @@ export function RetrievePanel({
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[#0B162C] dark:text-neutral-100">
-              {retrieveMode === "password" ? "7h password" : "6-digit retrieval code"}
+              {retrieveMode === "password" ? "Secret key" : "6-digit retrieval code"}
             </h2>
             <p className="mt-0.5 text-xs text-[#5B6475] dark:text-neutral-400">
               {retrieveMode === "password"
-                ? "Enter the custom password used when sending."
+                ? "Enter the secret key used when sending."
                 : "Type, paste, or scan a QR code."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() =>
-                onRetrieveModeChange(retrieveMode === "password" ? "code" : "password")
-              }
-              className="rounded-lg border border-[#E2E6EE] bg-[#FAFBFD] px-2.5 py-1 text-xs font-medium text-[#0B162C] transition-colors duration-150 hover:bg-[#EEF1F6] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+            <div
+              role="group"
+              aria-label="Retrieve method"
+              className="inline-flex rounded-xl bg-[#F1F3F7] p-0.5 dark:bg-black"
             >
-              {retrieveMode === "password" ? "Use 6-digit code" : "Use password"}
-            </button>
+              <button
+                type="button"
+                onClick={() => onRetrieveModeChange("code")}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                  retrieveMode === "code"
+                    ? "bg-white text-[#0B162C] shadow-xs dark:bg-neutral-900 dark:text-neutral-100"
+                    : "text-[#5B6475] hover:text-[#0B162C] dark:text-neutral-400 dark:hover:text-neutral-100"
+                }`}
+              >
+                Code
+              </button>
+              <button
+                type="button"
+                onClick={() => onRetrieveModeChange("password")}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors duration-150 ${
+                  retrieveMode === "password"
+                    ? "bg-white text-[#0B162C] shadow-xs dark:bg-neutral-900 dark:text-neutral-100"
+                    : "text-[#5B6475] hover:text-[#0B162C] dark:text-neutral-400 dark:hover:text-neutral-100"
+                }`}
+              >
+                <KeyIcon className="h-3 w-3" />
+                <span>Key</span>
+              </button>
+            </div>
             {retrieveMode === "code" ? (
               <button
                 type="button"
@@ -367,7 +391,11 @@ export function RetrievePanel({
 
         <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
           {retrieveMode === "password" ? (
-            <div data-cursor-clear="true" className="relative z-20 flex flex-1 items-center gap-2">
+            <div
+              data-cursor-clear="true"
+              className="relative z-20 flex h-12 flex-1 items-center gap-2 rounded-xl border border-[#CBD3E1] bg-[#FAFBFD] px-3.5 transition-colors duration-150 focus-within:border-[#0B162C] focus-within:bg-white dark:border-neutral-800 dark:bg-black dark:focus-within:border-neutral-300 dark:focus-within:bg-neutral-900 sm:h-13"
+            >
+              <LockIcon className="h-4 w-4 shrink-0 text-[#5B6475] dark:text-neutral-400" />
               <input
                 type={showUnlockPassword ? "text" : "password"}
                 value={customCodeInput}
@@ -379,15 +407,20 @@ export function RetrievePanel({
                   }
                 }}
                 aria-label="Custom retrieval password"
-                placeholder="Enter custom password"
-                className="h-12 min-w-0 flex-1 rounded-xl border border-[#CBD3E1] bg-[#FAFBFD] px-4 font-mono text-sm text-[#0B162C] placeholder:text-[#8A94A6] focus:border-[#0B162C] focus:bg-white focus:outline-none dark:border-neutral-800 dark:bg-black dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-300 dark:focus:bg-neutral-900 sm:h-13"
+                placeholder="Enter secret key"
+                className="min-w-0 flex-1 bg-transparent font-mono text-sm text-[#0B162C] placeholder:font-sans placeholder:text-[#8A94A6] focus:outline-none dark:text-neutral-100 dark:placeholder:text-neutral-500"
               />
               <button
                 type="button"
+                aria-label={showUnlockPassword ? "Hide secret key" : "Show secret key"}
                 onClick={() => setShowUnlockPassword((prev) => !prev)}
-                className="h-12 shrink-0 rounded-xl border border-[#E2E6EE] bg-white px-3 text-xs font-medium text-[#5B6475] hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800 sm:h-13"
+                className="shrink-0 rounded-lg p-1.5 text-[#5B6475] transition-colors hover:bg-[#EEF1F6] hover:text-[#0B162C] dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
               >
-                {showUnlockPassword ? "Hide" : "Show"}
+                {showUnlockPassword ? (
+                  <EyeOffIcon className="h-4 w-4" />
+                ) : (
+                  <EyeIcon className="h-4 w-4" />
+                )}
               </button>
             </div>
           ) : (
@@ -479,26 +512,34 @@ export function RetrievePanel({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                type={showUnlockPassword ? "text" : "password"}
-                value={unlockPassword}
-                onChange={(e) => setUnlockPassword(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && unlockPassword) {
-                    void onRetrieveCode(retrieveStatus.code, unlockPassword);
-                  }
-                }}
-                aria-label="Clip password"
-                placeholder="Enter password"
-                className="min-w-0 flex-1 rounded-lg border border-[#CBD3E1] bg-white px-3 py-2 text-xs text-[#0B162C] placeholder:text-[#8A94A6] focus:border-[#0B162C] focus:outline-none dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-100 dark:placeholder:text-neutral-500 dark:focus:border-neutral-300"
-              />
-              <button
-                type="button"
-                onClick={() => setShowUnlockPassword((prev) => !prev)}
-                className="rounded-lg border border-[#E2E6EE] bg-white px-2.5 py-2 text-xs font-medium text-[#5B6475] hover:bg-[#F1F3F7] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800"
-              >
-                {showUnlockPassword ? "Hide" : "Show"}
-              </button>
+              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[#CBD3E1] bg-white px-3 py-1.5 transition-colors duration-150 focus-within:border-[#0B162C] dark:border-neutral-800 dark:bg-neutral-950 dark:focus-within:border-neutral-300">
+                <LockIcon className="h-3.5 w-3.5 shrink-0 text-[#5B6475] dark:text-neutral-400" />
+                <input
+                  type={showUnlockPassword ? "text" : "password"}
+                  value={unlockPassword}
+                  onChange={(e) => setUnlockPassword(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && unlockPassword) {
+                      void onRetrieveCode(retrieveStatus.code, unlockPassword);
+                    }
+                  }}
+                  aria-label="Clip password"
+                  placeholder="Enter password"
+                  className="min-w-0 flex-1 bg-transparent font-mono text-xs text-[#0B162C] placeholder:font-sans placeholder:text-[#8A94A6] focus:outline-none dark:text-neutral-100 dark:placeholder:text-neutral-500"
+                />
+                <button
+                  type="button"
+                  aria-label={showUnlockPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowUnlockPassword((prev) => !prev)}
+                  className="shrink-0 rounded-md p-1 text-[#5B6475] transition-colors hover:bg-[#F1F3F7] hover:text-[#0B162C] dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+                >
+                  {showUnlockPassword ? (
+                    <EyeOffIcon className="h-3.5 w-3.5" />
+                  ) : (
+                    <EyeIcon className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
               <button
                 type="button"
                 disabled={!unlockPassword}
